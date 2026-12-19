@@ -297,16 +297,8 @@ void WeType::handleCharacterAndPunctuation(InputContext *ic, State *s,
     return;
   }
   if (composing && entry && !separator) {
-    std::string mapped = mappedSymbol(s, asciiChar, false);
-    auto [left, right] = splitPair(mapped);
-    if (entry->pairType == 2 && chinesePunctuation_ && !right.empty()) {
-      bool &leftNext = asciiChar == '"' ? s->doubleQuoteLeft : s->singleQuoteLeft;
-      mapped = leftNext ? left : right;
-      leftNext = !leftNext;
-    } else if (entry->pairType && !right.empty()) {
-      mapped = left;
-    }
-    send(ic, "punctuation", std::string(1, asciiChar), 0, -1, -1, mapped);
+    send(ic, "punctuation", std::string(1, asciiChar), 0, -1, -1,
+         resolveSymbol(s, asciiChar, false));
     e.filterAndAccept();
     return;
   }

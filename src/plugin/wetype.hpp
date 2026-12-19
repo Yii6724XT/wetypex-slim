@@ -90,7 +90,7 @@ class WeType : public fcitx::InputMethodEngineV2 {
   // Input / key handling helpers (wetype_keys.cpp)
   State *state(fcitx::InputContext *ic);
   static void setCapsLock(fcitx::InputContext *ic, State *s, bool locked);
-  std::string mappedSymbol(State *s, char ascii, bool asciiMode) const;
+  std::string resolveSymbol(State *s, char ascii, bool asciiMode) const;
   bool commitSymbol(fcitx::InputContext *ic, State *s, char ascii,
                     bool asciiMode);
   bool deferUntilCandidates(State *s, fcitx::KeyEvent &event);

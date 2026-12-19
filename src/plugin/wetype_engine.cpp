@@ -112,32 +112,30 @@ void WeType::setCapsLock(InputContext *ic, State *s, bool locked) {
     ic->updateUserInterface(UserInterfaceComponent::StatusArea);
 }
 
-std::string WeType::mappedSymbol(State *s, char ascii, bool asciiMode) const {
+std::string WeType::resolveSymbol(State *s, char ascii, bool asciiMode) const {
   const auto *entry = punctuationEntry(ascii);
   if (!entry)
     return std::string(1, ascii);
-  if (s->fullWidth)
-    return asciiMode || !chinesePunctuation_ ? entry->englishFull : entry->full;
-  return asciiMode || !chinesePunctuation_ ? entry->englishHalf : entry->normal;
+  const bool englishPunct = asciiMode || !chinesePunctuation_;
+  const char *mapped = s->fullWidth
+                           ? (englishPunct ? entry->englishFull : entry->full)
+                           : (englishPunct ? entry->englishHalf : entry->normal);
+  if (entry->alternatingQuote && !englishPunct) {
+    const std::string_view pair(mapped);
+    const size_t first = std::min(firstUtf8Size(pair), pair.size());
+    bool &leftNext = ascii == '"' ? s->doubleQuoteLeft : s->singleQuoteLeft;
+    std::string chosen(leftNext ? pair.substr(0, first) : pair.substr(first));
+    leftNext = !leftNext;
+    return chosen;
+  }
+  return mapped;
 }
 
 bool WeType::commitSymbol(InputContext *ic, State *s, char ascii,
                           bool asciiMode) {
-  const auto *entry = punctuationEntry(ascii);
-  if (!entry)
+  if (!punctuationEntry(ascii))
     return false;
-  std::string mapped = mappedSymbol(s, ascii, asciiMode);
-  auto [left, right] = splitPair(mapped);
-  if (entry->pairType == 2 && !asciiMode && chinesePunctuation_ &&
-      !right.empty()) {
-    bool &leftNext = ascii == '"' ? s->doubleQuoteLeft : s->singleQuoteLeft;
-    ic->commitString(leftNext ? left : right);
-    leftNext = !leftNext;
-  } else if (entry->pairType && !right.empty()) {
-    ic->commitString(left);
-  } else {
-    ic->commitString(mapped);
-  }
+  ic->commitString(resolveSymbol(s, ascii, asciiMode));
   return true;
 }
 
