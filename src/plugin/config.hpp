@@ -43,7 +43,9 @@ FCITX_CONFIGURATION(
     Option<bool> fuzzyAnAi{this, "FuzzyAnAi", "模糊拼音 an/ai", false};
     Option<bool> fuzzyEngOng{this, "FuzzyEngOng", "模糊拼音 eng/ong", false};
     Option<bool> cloudCandidates{this, "CloudCandidates", "输入时云候选", true};
-    Option<bool> standalone{this, "Standalone", "单机模式", false};)
+    Option<bool> standalone{this, "Standalone", "单机模式", false};
+    Option<bool> passwordProtection{
+        this, "PasswordProtection", "密码输入框中禁用输入法", true};)
 
 FCITX_CONFIGURATION(
     AppearanceConfig,

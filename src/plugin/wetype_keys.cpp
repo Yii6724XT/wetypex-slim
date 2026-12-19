@@ -313,7 +313,7 @@ void WeType::keyEvent(const InputMethodEntry &, KeyEvent &e) {
   auto sym = key.sym();
   const bool keypadOperator = normalizeKeypadSym(sym);
 
-  if (!s->active || ic->capabilityFlags().test(CapabilityFlag::Password))
+  if (!s->active || passwordBlocked(ic))
     return;
   if (handleModifierAndShortcuts(ic, s, key, sym, e))
     return;

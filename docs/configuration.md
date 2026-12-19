@@ -18,6 +18,7 @@
 | 模糊拼音（19 组） | `fuzzy_*` | `false` | `nl`、`rl`、`hf`、`gk`、`an_ang`、`ian_iang`、`uan_uang`、`c_ch`、`s_sh`、`z_zh`、`hui_fei`、`en_eng`、`in_ing`、`on_ong`、`huang_wang`、`un_ong`、`un_iong`、`an_ai`、`eng_ong` |
 | 输入时云候选 | `cloud_candidates` | `true` | 联网且关闭单机模式时启用，云端候选带 `☁` |
 | 单机模式 | `standalone` | `false` | 开启后后端在无网络命名空间运行，停止 `syncd` |
+| 密码输入框中禁用输入法 | `password_protection` | `true` | 开启后在声明 `CapabilityFlag::Password` 的输入框中绕过原版核心、候选和按键处理；关闭后按普通输入框处理 |
 
 ### 外观（`Appearance`）
 

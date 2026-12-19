@@ -264,8 +264,7 @@ void WeType::replayDeferredKeys(InputContext *ic,
   for (const auto &item : keys) {
     auto *target = ref.get();
     if (!target || !target->hasFocus() ||
-        !target->propertyFor(&factory_)->active ||
-        target->capabilityFlags().test(CapabilityFlag::Password))
+        !target->propertyFor(&factory_)->active || passwordBlocked(target))
       break;
     KeyEvent event(target, item.key, item.release, item.time);
     if (!target->keyEvent(event))
@@ -287,7 +286,7 @@ void WeType::receive(const std::string &line) {
       for (auto &[id, ref] : contexts_)
         if (auto *ic = ref.get();
             ic && ic->hasFocus() && ic->propertyFor(&factory_)->active &&
-            !ic->capabilityFlags().test(CapabilityFlag::Password))
+            !passwordBlocked(ic))
           send(ic, "open");
     }
     return;
@@ -312,8 +311,7 @@ void WeType::receive(const std::string &line) {
   s->applied = seq;
   s->appliedUpdate = update;
   activity_ = now(CLOCK_MONOTONIC);
-  if (!s->active || !ic->hasFocus() ||
-      ic->capabilityFlags().test(CapabilityFlag::Password))
+  if (!s->active || !ic->hasFocus() || passwordBlocked(ic))
     return;
 
   auto *commits = wire::get(j.get(), "commits");
@@ -366,8 +364,7 @@ bool WeType::handleTimerTick(EventSourceTime *source, uint64_t time) {
     if (auto *ic = ref.get()) {
       auto *s = ic->propertyFor(&factory_);
       if (s->initialPanelDeadline) {
-        if (!s->active || !ic->hasFocus() ||
-            ic->capabilityFlags().test(CapabilityFlag::Password)) {
+        if (!s->active || !ic->hasFocus() || passwordBlocked(ic)) {
           s->initialPanelDeadline = 0;
         } else if (time >= s->initialPanelDeadline)
           panel(ic, s);

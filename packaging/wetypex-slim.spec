@@ -1,6 +1,6 @@
 Name:           wetypex-slim
 Version:        3.0.4.702
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Fcitx5 input method frontend for the WeType input engine
 
 License:        MIT AND ISC AND BSD-2-Clause
@@ -78,6 +78,9 @@ included in this package.
 %{_datadir}/wetypex-slim/wetypex_cli/
 
 %changelog
+* Sat Dec 19 2026 WeTypeX maintainers <noreply@localhost> - 3.0.4.702-3
+- Add configurable password input field protection switch
+
 * Sat Dec 19 2026 WeTypeX maintainers <noreply@localhost> - 3.0.4.702-2
 - Prevent support-dir locale.so from shadowing Python stdlib locale
 - Allow official CDN redirects when downloading the runtime archive

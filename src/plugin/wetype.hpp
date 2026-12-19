@@ -89,6 +89,7 @@ class WeType : public fcitx::InputMethodEngineV2 {
 
   // Input / key handling helpers (wetype_keys.cpp)
   State *state(fcitx::InputContext *ic);
+  bool passwordBlocked(fcitx::InputContext *ic) const;
   static void setCapsLock(fcitx::InputContext *ic, State *s, bool locked);
   std::string resolveSymbol(State *s, char ascii, bool asciiMode) const;
   bool commitSymbol(fcitx::InputContext *ic, State *s, char ascii,

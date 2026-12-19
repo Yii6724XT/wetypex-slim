@@ -44,7 +44,7 @@ bwrap 沙箱 ─────────────── wetypex-engine-host (
 
 - 每个 `InputContext` 绑定通过 `registerProperty("wetypexState", &factory_)` 注册的独立状态（`session`、`epoch`、`seq`、`revision`、`update_id`）。
 - 选词与组合提交在等待后端响应期间保留面板状态，避免 Wayland 下候选框闪动。
-- 密码输入框（`CapabilityFlag::Password`）直接绕过后端。
+- 密码输入框（`CapabilityFlag::Password`）默认直接绕过后端，可通过 `password_protection` 开关关闭该保护。
 - `wetypex.so` 仅通过 `helperPids_` 追踪并回收自身启动的短生命周期辅助子进程。
 
 ## 运行时与沙箱

@@ -47,7 +47,7 @@ void WeType::refreshPresentation() {
   for (auto &[id, ref] : contexts_) {
     if (auto *ic = ref.get(); ic && ic->hasFocus()) {
       auto *s = ic->propertyFor(&factory_);
-      if (!s->active || ic->capabilityFlags().test(CapabilityFlag::Password))
+      if (!s->active || passwordBlocked(ic))
         continue;
       updateCandidates(ic, s);
       panel(ic, s);
@@ -187,8 +187,7 @@ std::string WeType::modeDescription(const State *s) const {
 
 void WeType::modeChanged(InputContext *ic, State *s, bool notify) {
   ic->updateUserInterface(UserInterfaceComponent::StatusArea);
-  if (notify && s->active && ic->hasFocus() &&
-      !ic->capabilityFlags().test(CapabilityFlag::Password))
+  if (notify && s->active && ic->hasFocus() && !passwordBlocked(ic))
     instance_->showCustomInputMethodInformation(ic, modeDescription(s));
 }
 

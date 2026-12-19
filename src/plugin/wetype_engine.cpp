@@ -25,7 +25,7 @@ WeType::WeType(Instance *instance)
       [this](const std::string &display, const auto &, const auto &mask) {
         auto *ic = instance_->lastFocusedInputContext();
         if (!ic || !ic->hasFocus() || ic->display() != display ||
-            ic->capabilityFlags().test(CapabilityFlag::Password))
+            passwordBlocked(ic))
           return;
         const auto *entry = instance_->inputMethodEntry(ic);
         if (!entry || entry->uniqueName() != "wetypex")
@@ -45,7 +45,7 @@ WeType::WeType(Instance *instance)
         auto *ic = key.inputContext();
         auto *entry = instance_->inputMethodEntry(ic);
         if (!entry || entry->uniqueName() != "wetypex" || !state(ic)->active ||
-            ic->capabilityFlags().test(CapabilityFlag::Password))
+            passwordBlocked(ic))
           return;
         auto *s = state(ic);
         const auto sym = key.key().sym();
@@ -105,6 +105,11 @@ State *WeType::state(InputContext *ic) {
   auto *s = ic->propertyFor(&factory_);
   contexts_[s->id] = ic->watch();
   return s;
+}
+
+bool WeType::passwordBlocked(InputContext *ic) const {
+  return *config_.input->passwordProtection &&
+         ic->capabilityFlags().test(CapabilityFlag::Password);
 }
 
 void WeType::setCapsLock(InputContext *ic, State *s, bool locked) {
@@ -222,7 +227,7 @@ void WeType::activate(const InputMethodEntry &, InputContextEvent &e) {
                        wetype_config::DefaultLanguage::English;
     current->languageInitialized = true;
   }
-  if (ic->capabilityFlags().test(CapabilityFlag::Password))
+  if (passwordBlocked(ic))
     return;
   panel(ic, current);
   send(ic, "open");
@@ -259,7 +264,7 @@ void WeType::deactivate(const InputMethodEntry &entry, InputContextEvent &e) {
 void WeType::select(InputContext *ic, unsigned index, int64_t revision) {
   auto *s = state(ic);
   if (s->selectionPending || !s->active || !ic->hasFocus() ||
-      ic->capabilityFlags().test(CapabilityFlag::Password))
+      passwordBlocked(ic))
     return;
   if (revision >= 0) {
     auto *list = dynamic_cast<CommonCandidateList *>(

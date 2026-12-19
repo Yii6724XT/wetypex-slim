@@ -169,6 +169,7 @@ LoadedSettings loadSettingsIntoConfig(wetype_config::WeTypeConfig &config) {
   input->fuzzyEngOng.setValue(boolSetting("fuzzy_eng_ong", false));
   input->cloudCandidates.setValue(boolSetting("cloud_candidates", true));
   input->standalone.setValue(!result.networkEnabled);
+  input->passwordProtection.setValue(boolSetting("password_protection", true));
 
   auto *appearance = config.appearance.mutableValue();
   appearance->pageSize.setValue(result.pageSize);
@@ -190,7 +191,8 @@ LoadedSettings loadSettingsIntoConfig(wetype_config::WeTypeConfig &config) {
                 "traditional_switch_keys");
 
   for (const char *key :
-       {"page_size", "vertical", "preedit_position", "chinese_punctuation"})
+       {"page_size", "vertical", "preedit_position", "chinese_punctuation",
+        "password_protection"})
     if (j && json_object_is_type(j.get(), json_type_object))
       json_object_object_del(j.get(), key);
   result.engineSettings = std::move(j);
@@ -209,6 +211,8 @@ void saveConfigToFile(const wetype_config::WeTypeConfig &config) {
   writeEngineOptionFields(json.get(), input);
   wire::put(json.get(), "chinese_punctuation", bool(*input.chinesePunctuation));
   wire::put(json.get(), "standalone", bool(*input.standalone));
+  wire::put(json.get(), "password_protection",
+            bool(*input.passwordProtection));
   wire::put(json.get(), "default_language",
             std::string(*input.defaultLanguage ==
                                 wetype_config::DefaultLanguage::English
@@ -253,6 +257,8 @@ bool isFrontendOnlyConfigChange(const wetype_config::WeTypeConfig &before,
       *before.input->chinesePunctuation);
   copy.input.mutableValue()->defaultLanguage.setValue(
       *before.input->defaultLanguage);
+  copy.input.mutableValue()->passwordProtection.setValue(
+      *before.input->passwordProtection);
   copy.shortcuts.mutableValue()->shiftSwitch.setValue(
       *before.shortcuts->shiftSwitch);
   copy.shortcuts.mutableValue()->ctrlSwitch.setValue(
