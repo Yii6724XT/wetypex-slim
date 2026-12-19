@@ -15,17 +15,15 @@ WeTypeX 在原生 Linux x86-64 进程中加载微信输入法 macOS 版的 C/C++
 | `wcwss_bridge.so` | `/usr/lib64/wetypex-slim/` | 将原版网络调用桥接到 Linux TLS/WebSocket（动态链接系统 `libcurl >= 8.9`） |
 | `wetypex-clipboard-set` | `/usr/lib64/wetypex-slim/` | 跨设备剪贴板读写与 Wayland data-control 协议探测（仅依赖 `Qt6::Gui` 与 `wayland-client`） |
 
-### 命令行与辅助脚本
+### 命令行与辅助组件
 
 | 命令 / 脚本 | 安装位置 | 职责 |
 | --- | --- | --- |
-| `wetypex` | `/usr/bin/` | 统一命令行入口（`setup` / `account` / `sync` / `hotword`） |
-| `wetypex-backend` | `/usr/lib64/wetypex-slim/` | 在 Bubblewrap 沙箱中启动持久输入核心（`wetypex-engine-host /input serve`） |
-| `wetypex-account` | `/usr/lib64/wetypex-slim/` | 在独立沙箱与文件锁下执行配对、设备组、剪贴板上传与 `network-info` 诊断 |
+| `wetypex` | `/usr/bin/` | 统一中文 CLI（`status` / `runtime` / `account` / `sync` / `hotword`），默认表格/摘要排版并支持 `--json` |
+| `wetypex-backend` | `/usr/lib64/wetypex-slim/` | 校验锁并 `exec` 到 Bubblewrap 沙箱中的持久输入核心（`wetypex-engine-host /input serve`） |
+| `wetypex-account` | `/usr/lib64/wetypex-slim/` | 供输入法插件内部调用的 `set-functions` 薄入口 |
 | `wetypex-syncd` | `/usr/lib64/wetypex-slim/` | 跨设备文字与 PNG 图片剪贴板双向同步守护进程 |
-| `wetypex-sync` | `/usr/lib64/wetypex-slim/` | 刷新设备组状态并经 `control.sock` 触发个人词库与常用语同步 |
-| `wetypex-hotword` | `/usr/lib64/wetypex-slim/` | 经 `control.sock` 管理本地常用语（`list` / `set` / `del`） |
-| `setup_runtime.py` | `/usr/share/wetypex-slim/` | 下载/导入并校验单份官方 x86-64 运行时（经 `wetypex setup` 调用） |
+| `wetypex_cli/` | `/usr/share/wetypex-slim/` | 纯 Python 标准库核心包（`paths` / `ipc` / `account` / `runtime` / `backend` / `clipboard_cos` / `clipboard_io` / `syncd` / `ui` / `cli`） |
 
 ## 进程与数据流
 

@@ -74,31 +74,32 @@ wetypex hotword del 1797665696276
 
 ## 设备配对与同步 CLI（`wetypex account` / `wetypex sync`）
 
-1. 生成 6 位匹配码并在手机微信输入法中输入：
+所有子命令默认输出中文排版，均可加 `--json` 输出结构化 JSON。
+
+1. 交互式配对（显示 6 位匹配码，自动轮询并在手机确认后完成绑定）：
 
    ```bash
-   wetypex account pairing-code
+   wetypex account pair
    ```
 
-2. 轮询配对状态，拿到 `bind_id` 后确认绑定：
+2. 查看设备组与已绑定设备：
 
    ```bash
-   wetypex account pairing-status <6位匹配码>
-   wetypex account confirm-bind <BIND_ID>
+   wetypex account status
    ```
 
-3. 查看设备组与手动触发同步：
+3. 按名称开关同步项或发送文本到跨设备剪贴板：
 
    ```bash
-   wetypex account group-info
+   wetypex account features --clipboard on --phrase on --dict on
+   wetypex account send "hello"
    wetypex sync
    ```
 
-4. 其他诊断/管理子命令：
+4. 其他管理与诊断命令：
 
    ```bash
-   wetypex account network-info
-   wetypex account set-functions <GROUP_ID> <MASK>
-   wetypex account send-clipboard <GROUP_ID> <TEXT>
+   wetypex status
+   wetypex account network
    wetypex account unbind <UIN>
    ```

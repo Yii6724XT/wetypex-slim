@@ -50,15 +50,15 @@ pkexec cmake --install build
 
 ```bash
 # 1. 下载并准备官方 x86-64 运行时
-wetypex setup --download --accept-upstream-license
+wetypex runtime install --download --accept-upstream-license
 # 离线环境可改为：
-# wetypex setup --archive /path/to/WeType.zip --accept-upstream-license
+# wetypex runtime install --archive /path/to/WeType.zip --accept-upstream-license
 
 # 2. 校验原版核心与传输桥
-wetypex setup --check --transport
+wetypex runtime check --transport
 ```
 
-输出 `core_ready: true` 且 `missing_runtime` 为空即准备完成。随后重启 Fcitx5：
+输出显示核心输入校验与传输桥均通过即准备完成。随后重启 Fcitx5：
 
 ```bash
 fcitx5 -r -d
@@ -81,22 +81,24 @@ fcitx5 -r -d
 ## 常用命令
 
 ```bash
+# 总览（所有查询/操作命令均支持 --json）
+wetypex status
+
 # 运行时管理
-wetypex setup --status
-wetypex setup --check --transport
+wetypex runtime status
+wetypex runtime check --transport
 
 # 本地常用语（需输入法后端已运行）
 wetypex hotword list
 wetypex hotword set <输入码> <常用语内容> [ID]
 wetypex hotword del <ID>
 
-# 网络诊断、设备配对与跨设备同步
-wetypex account network-info
-wetypex account pairing-code
-wetypex account pairing-status <6位匹配码>
-wetypex account confirm-bind <BIND_ID>
-wetypex account group-info [CURRENT_CLIPBOARD_VERSION]
-wetypex account set-functions <GROUP_ID> <MASK>
+# 网络诊断、交互式配对与跨设备同步
+wetypex account network
+wetypex account pair
+wetypex account status
+wetypex account features --clipboard on --phrase on --dict on
+wetypex account send "要同步的文本"
 wetypex sync
 ```
 

@@ -3,9 +3,9 @@
 ## 快速自检
 
 ```bash
-wetypex setup --status
-wetypex setup --check --transport
-wetypex account network-info
+wetypex status
+wetypex runtime check --transport
+wetypex account network
 fcitx5-diagnose | grep -i -E 'wetype|ibus|qt_im|xmodifiers'
 ```
 
@@ -21,17 +21,17 @@ fcitx5-diagnose | grep -i -E 'wetype|ibus|qt_im|xmodifiers'
 
 执行 `fcitx5 -r -d` 后在 `fcitx5-configtool` 中添加 **WeTypeX**。
 
-### 2. `wetypex setup --check --transport` 失败
+### 2. `wetypex runtime check --transport` 失败
 
-- **`missing_runtime` 非空**：运行 `wetypex setup --download --accept-upstream-license` 或 `--archive /path/to/WeType.zip --accept-upstream-license` 重新准备运行时。
-- **`execution_ready` 为 `false`**：本精简版仅支持 x86-64 原生执行，需要 CPU 支持 AVX 且具备 AES-NI 或 AVX2。
-- **`libcurl bridge lacks WS/WSS support`**：确认系统 `libcurl >= 8.9` 编译时启用了 WS/WSS 协议支持（可用 `curl --version` 检查 `Protocols`）。
-- **`bubblewrap (bwrap) is not installed`**：安装 `bubblewrap` 软件包。
+- **运行时文件缺失**：运行 `wetypex runtime install --download --accept-upstream-license` 或 `--archive /path/to/WeType.zip --accept-upstream-license` 重新准备运行时。
+- **CPU 不满足要求**：本精简版仅支持 x86-64 原生执行，需要 CPU 支持 AVX 且具备 AES-NI 或 AVX2。
+- **系统 `libcurl` 缺少 WS/WSS 协议支持**：确认系统 `libcurl >= 8.9` 编译时启用了 WS/WSS 协议支持（可用 `curl --version` 检查 `Protocols`）。
+- **未安装 `bubblewrap (bwrap)`**：安装 `bubblewrap` 软件包。
 
 ### 3. 没有云候选
 
 1. 确认 `fcitx5-configtool` 中“单机模式”关闭、“输入时云候选”开启。
-2. 检查 `~/.local/share/wetypex-slim/account/identity.json` 是否存在；未初始化时先执行一次 `wetypex account group-info` 或完成配对。
+2. 检查 `~/.local/share/wetypex-slim/account/identity.json` 是否存在；未初始化时先执行一次 `wetypex account status` 或 `wetypex account pair`。
 3. 查看网络日志：`~/.local/share/wetypex-slim/account/last-network.log`。
 
 ### 4. `wetypex hotword` 提示无法连接输入核心
@@ -44,7 +44,7 @@ ps -ef | grep wetypex-engine-host | grep -v grep
 
 ### 5. 跨设备剪贴板不工作
 
-1. 确认已完成配对且 `device_clipboard_sync` 已开启（或用 `wetypex account group-info` 核对 `func_switch` 包含 `0x1`）。
+1. 确认已完成配对且 `device_clipboard_sync` 已开启（或用 `wetypex account status` 核对功能开关包含“跨设备剪贴板”）。
 2. 确认 `wetypex-syncd` 进程正在运行，且 `wl-clipboard` 与 `/usr/lib64/wetypex-slim/wetypex-clipboard-set` 已安装。
 3. Wayland 下可单独测试协议探测：`/usr/lib64/wetypex-slim/wetypex-clipboard-set --wayland-clipboard-protocols`。
 
