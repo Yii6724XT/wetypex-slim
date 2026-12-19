@@ -15,7 +15,6 @@ std::map<std::string, uintptr_t> syms;
 std::vector<std::pair<uintptr_t, std::string>> address_names;
 std::vector<std::pair<uintptr_t, uintptr_t>> mapped_image_ranges;
 std::vector<DarwinTLSImage> tls_images;
-std::string active_libcxx_path = "libc++.so.1";
 uintptr_t stack_guard = 0xa35197bd82e436c1ULL;
 bool service_mode = false;
 std::string workspace_root = "/work";

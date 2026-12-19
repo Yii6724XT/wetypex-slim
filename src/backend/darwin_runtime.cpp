@@ -130,7 +130,6 @@ void shim_objc_pool_pop(void *token) {
   }
   emptyObjcPools.pop_back();
 }
-void *shim_metal_device() { return nullptr; }
 bool shim_apple_platform_available(uint32_t, const void *) { return false; }
 void *shim_objc_retain(void *object) {
   if (object) {

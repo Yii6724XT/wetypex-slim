@@ -1,6 +1,5 @@
 #define _GNU_SOURCE 1
 #include "darwin_shims.hpp"
-#include <array>
 #include <cerrno>
 #include <cstdarg>
 #include <cstdio>
@@ -8,14 +7,11 @@
 #include <cstring>
 #include <fcntl.h>
 #include <mutex>
-#include <string>
-#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
 #include <utility>
-#include <vector>
 
 namespace {
 
@@ -91,88 +87,6 @@ struct DarwinFlock {
   int32_t pid;
   int16_t type, whence;
 };
-
-const char *libcpp_path_cstr(const void *path) {
-  if (!path)
-    return nullptr;
-  const auto *bytes = static_cast<const unsigned char *>(path);
-  if (bytes[0] & 1) {
-    const char *value = nullptr;
-    memcpy(&value, bytes + 16, sizeof(value));
-    return value;
-  }
-  return reinterpret_cast<const char *>(bytes + 1);
-}
-
-void set_libcpp_error_code(void *errorCode, int value) {
-  if (errorCode)
-    memcpy(errorCode, &value, sizeof(value));
-}
-
-int copy_across_filesystems(const char *source, const char *target) {
-  int input = open(source, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-  if (input < 0)
-    return -1;
-  struct stat sourceStatus {};
-  if (fstat(input, &sourceStatus) || !S_ISREG(sourceStatus.st_mode)) {
-    const int error = errno ? errno : EINVAL;
-    close(input);
-    errno = error;
-    return -1;
-  }
-  std::string temporary = std::string(target) + ".wetypex.XXXXXX";
-  std::vector<char> name(temporary.begin(), temporary.end());
-  name.push_back(0);
-  int output = mkstemp(name.data());
-  if (output < 0) {
-    const int error = errno;
-    close(input);
-    errno = error;
-    return -1;
-  }
-  fcntl(output, F_SETFD, FD_CLOEXEC);
-  fchmod(output, sourceStatus.st_mode & 0777);
-  std::array<unsigned char, 131072> buffer{};
-  int error = 0;
-  while (!error) {
-    ssize_t count = read(input, buffer.data(), buffer.size());
-    if (!count)
-      break;
-    if (count < 0) {
-      if (errno == EINTR)
-        continue;
-      error = errno;
-      break;
-    }
-    ssize_t offset = 0;
-    while (offset < count) {
-      ssize_t written = write(output, buffer.data() + offset, count - offset);
-      if (written > 0)
-        offset += written;
-      else if (written < 0 && errno == EINTR)
-        continue;
-      else {
-        error = errno ? errno : EIO;
-        break;
-      }
-    }
-  }
-  if (!error && fsync(output))
-    error = errno;
-  if (close(output) && !error)
-    error = errno;
-  close(input);
-  if (!error && rename(name.data(), target))
-    error = errno;
-  if (!error && unlink(source))
-    error = errno;
-  if (error) {
-    unlink(name.data());
-    errno = error;
-    return -1;
-  }
-  return 0;
-}
 
 } // namespace
 
@@ -318,38 +232,4 @@ extern "C" void *shim_mmap(void *p, size_t n, int prot, int flags, int fd,
     return MAP_FAILED;
   }
   return mmap(p, n, prot, native, fd, offset);
-}
-int shim_ioctl(int fd, unsigned long request, void *argument) {
-  constexpr unsigned long DarwinFionbio = 0x8004667eUL;
-  constexpr unsigned long DarwinFionread = 0x4004667fUL;
-  unsigned long native = request;
-  if (request == DarwinFionbio)
-    native = FIONBIO;
-  else if (request == DarwinFionread)
-    native = FIONREAD;
-  int result = ioctl(fd, native, argument);
-  if (getenv("WETYPE_HOST_DEBUG"))
-    fprintf(stderr,
-            "DARWIN_IOCTL fd=%d request=%lx native=%lx result=%d errno=%d\n",
-            fd, request, native, result, errno);
-  if (result < 0)
-    errno = darwin_errno(errno);
-  return result;
-}
-void shim_filesystem_rename(const void *sourcePath, const void *targetPath,
-                            void *errorCode) {
-  const char *source = libcpp_path_cstr(sourcePath);
-  const char *target = libcpp_path_cstr(targetPath);
-  int result = -1;
-  if (source && target)
-    result = rename(source, target);
-  if (result && errno == EXDEV)
-    result = copy_across_filesystems(source, target);
-  const int error = result ? (errno ? errno : EIO) : 0;
-  set_libcpp_error_code(errorCode, error);
-  if (getenv("WETYPE_HOST_DEBUG"))
-    fprintf(stderr,
-            "DARWIN_FILESYSTEM_RENAME source=%s target=%s result=%d errno=%d\n",
-            source ? source : "(null)", target ? target : "(null)", result,
-            error);
 }

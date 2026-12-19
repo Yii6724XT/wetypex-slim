@@ -12,7 +12,6 @@
 #include <set>
 #include <sys/select.h>
 #include <unistd.h>
-#include <vector>
 
 namespace {
 
@@ -42,20 +41,6 @@ socklen_t linux_sockaddr(const void *source, socklen_t source_size,
   reinterpret_cast<sockaddr *>(&destination)->sa_family =
       linux_socket_domain(family);
   return size;
-}
-
-void darwin_sockaddr(const sockaddr_storage &source, socklen_t native_size,
-                     void *destination, socklen_t *destination_size) {
-  if (!destination_size)
-    return;
-  socklen_t size = std::min(*destination_size, native_size);
-  if (destination && size) {
-    memcpy(destination, &source, size);
-    auto *bytes = static_cast<unsigned char *>(destination);
-    bytes[0] = static_cast<unsigned char>(native_size);
-    bytes[1] = source.ss_family == AF_INET6 ? 30 : source.ss_family;
-  }
-  *destination_size = native_size;
 }
 
 int linux_message_flags(int flags) {
@@ -156,9 +141,6 @@ ssize_t shim_read(int fd, void *buffer, size_t size) {
 }
 ssize_t shim_write(int fd, const void *buffer, size_t size) {
   return translate_errno_result(write(fd, buffer, size));
-}
-ssize_t shim_writev(int fd, const iovec *vectors, int count) {
-  return translate_errno_result(writev(fd, vectors, count));
 }
 int shim_poll(pollfd *fds, nfds_t count, int timeout) {
   return translate_errno_result(poll(fds, count, timeout));
@@ -267,143 +249,11 @@ int shim_connect(int socket_fd, const void *address, socklen_t size) {
   return translate_errno_result(connect(
       socket_fd, reinterpret_cast<sockaddr *>(&translated), translated_size));
 }
-int shim_connectx() {
-  errno = ENOTSUP;
-  return -1;
-}
-int shim_getsockname(int socket_fd, void *address, socklen_t *size) {
-  sockaddr_storage native{};
-  socklen_t native_size = sizeof(native);
-  int result = translate_errno_result(getsockname(
-      socket_fd, reinterpret_cast<sockaddr *>(&native), &native_size));
-  if (!result)
-    darwin_sockaddr(native, native_size, address, size);
-  if (getenv("WETYPE_HOST_DEBUG"))
-    fprintf(stderr,
-            "DARWIN_GETSOCKNAME fd=%d family=%d size=%u result=%d errno=%d\n",
-            socket_fd, int(native.ss_family), unsigned(native_size), result,
-            errno);
-  return result;
-}
-int shim_listen(int socket_fd, int backlog) {
-  int result = translate_errno_result(listen(socket_fd, backlog));
-  if (getenv("WETYPE_HOST_DEBUG"))
-    fprintf(stderr, "DARWIN_LISTEN fd=%d backlog=%d result=%d errno=%d\n",
-            socket_fd, backlog, result, errno);
-  return result;
-}
-int shim_accept(int socket_fd, void *address, socklen_t *size) {
-  sockaddr_storage native{};
-  socklen_t native_size = sizeof(native);
-  int result = translate_errno_result(
-      accept(socket_fd, reinterpret_cast<sockaddr *>(&native),
-             address ? &native_size : nullptr));
-  if (result >= 0 && address)
-    darwin_sockaddr(native, native_size, address, size);
-  return result;
-}
 ssize_t shim_send(int socket_fd, const void *buffer, size_t size, int flags) {
   int translated = linux_message_flags(flags);
   if (socket_uses_no_sigpipe(socket_fd))
     translated |= MSG_NOSIGNAL;
   return translate_errno_result(send(socket_fd, buffer, size, translated));
-}
-ssize_t shim_sendto(int socket_fd, const void *buffer, size_t size, int flags,
-                    const void *address, socklen_t address_size) {
-  sockaddr_storage translated_address{};
-  socklen_t translated_size =
-      address ? linux_sockaddr(address, address_size, translated_address) : 0;
-  int translated_flags = linux_message_flags(flags);
-  if (socket_uses_no_sigpipe(socket_fd))
-    translated_flags |= MSG_NOSIGNAL;
-  return translate_errno_result(sendto(
-      socket_fd, buffer, size, translated_flags,
-      address ? reinterpret_cast<sockaddr *>(&translated_address) : nullptr,
-      translated_size));
-}
-ssize_t shim_recvfrom(int socket_fd, void *buffer, size_t size, int flags,
-                      void *address, socklen_t *address_size) {
-  sockaddr_storage native_address{};
-  socklen_t native_size = sizeof(native_address);
-  ssize_t result = translate_errno_result(recvfrom(
-      socket_fd, buffer, size, linux_message_flags(flags),
-      address ? reinterpret_cast<sockaddr *>(&native_address) : nullptr,
-      address ? &native_size : nullptr));
-  if (result >= 0 && address)
-    darwin_sockaddr(native_address, native_size, address, address_size);
-  return result;
-}
-ssize_t shim_sendmsg(int socket_fd, const DarwinMessageHeader *message,
-                     int flags) {
-  if (!message) {
-    errno = EINVAL;
-    return -1;
-  }
-  sockaddr_storage translated_address{};
-  msghdr native{};
-  if (message->name) {
-    native.msg_namelen =
-        linux_sockaddr(message->name, message->name_length, translated_address);
-    native.msg_name = &translated_address;
-  }
-  native.msg_iov = message->vectors;
-  native.msg_iovlen = std::max(0, message->vector_count);
-  // TCP transfer frames do not carry ancillary data. Passing Darwin cmsghdr
-  // bytes to Linux would be unsafe because its length field is wider.
-  if (message->control_length) {
-    errno = 22;
-    return -1;
-  }
-  int translated_flags = linux_message_flags(flags);
-  if (socket_uses_no_sigpipe(socket_fd))
-    translated_flags |= MSG_NOSIGNAL;
-  ssize_t result =
-      translate_errno_result(sendmsg(socket_fd, &native, translated_flags));
-  if (getenv("WETYPE_HOST_DEBUG"))
-    fprintf(stderr,
-            "DARWIN_SENDMSG fd=%d vectors=%d control=%u flags=%x result=%zd "
-            "errno=%d\n",
-            socket_fd, message->vector_count, message->control_length, flags,
-            result, errno);
-  return result;
-}
-ssize_t shim_recvmsg(int socket_fd, DarwinMessageHeader *message, int flags) {
-  if (!message) {
-    errno = EINVAL;
-    return -1;
-  }
-  sockaddr_storage native_address{};
-  msghdr native{};
-  if (message->name) {
-    native.msg_name = &native_address;
-    native.msg_namelen = sizeof(native_address);
-  }
-  native.msg_iov = message->vectors;
-  native.msg_iovlen = std::max(0, message->vector_count);
-  std::vector<unsigned char> native_control;
-  if (message->control && message->control_length) {
-    native_control.resize(message->control_length + 32);
-    native.msg_control = native_control.data();
-    native.msg_controllen = native_control.size();
-  }
-  ssize_t result = translate_errno_result(
-      recvmsg(socket_fd, &native, linux_message_flags(flags)));
-  if (getenv("WETYPE_HOST_DEBUG"))
-    fprintf(stderr,
-            "DARWIN_RECVMSG fd=%d vectors=%d control=%u flags=%x result=%zd "
-            "errno=%d\n",
-            socket_fd, message->vector_count, message->control_length, flags,
-            result, errno);
-  if (result < 0)
-    return result;
-  if (message->name)
-    darwin_sockaddr(native_address, native.msg_namelen, message->name,
-                    &message->name_length);
-  message->flags = native.msg_flags;
-  // No ancillary messages are used by the gRPC TCP transport. Report no
-  // Darwin control bytes rather than exposing Linux cmsghdr layout.
-  message->control_length = 0;
-  return result;
 }
 int shim_setsockopt(int socket_fd, int level, int option, const void *value,
                     socklen_t size) {
@@ -458,8 +308,6 @@ int shim_getsockopt(int socket_fd, int level, int option, void *value,
             result, errno);
   return result;
 }
-int shim_notify_register() { return ENOTSUP; }
-int shim_notify_cancel() { return 0; }
 int shim_fd_overflow(int fd) { return fd >= FD_SETSIZE; }
 extern "C" int shim_sysctl(const int *name, unsigned name_length, void *,
                            size_t *old_size, const void *, size_t) {

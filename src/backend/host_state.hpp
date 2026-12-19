@@ -28,7 +28,6 @@ static_assert(sizeof(NativeDict) == 24 && sizeof(NativeDictConfig) == 24);
 extern std::vector<std::pair<uintptr_t, std::string>> address_names;
 extern std::vector<std::pair<uintptr_t, uintptr_t>> mapped_image_ranges;
 extern std::vector<DarwinTLSImage> tls_images;
-extern std::string active_libcxx_path;
 extern uintptr_t stack_guard;
 extern bool service_mode;
 extern std::string workspace_root;

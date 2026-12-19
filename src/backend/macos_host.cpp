@@ -188,10 +188,7 @@ int main(int argc, char **argv) {
 
   const char *support = getenv("WETYPE_SUPPORT_DIR");
   std::string support_dir = support ? support : argv[1];
-  const auto privateCxx = support_dir + "/abi/lib/libc++.so.1";
-  if (access(privateCxx.c_str(), R_OK) == 0)
-    active_libcxx_path = privateCxx;
-  if (!dlopen(active_libcxx_path.c_str(), RTLD_NOW | RTLD_GLOBAL) ||
+  if (!dlopen("libc++.so.1", RTLD_NOW | RTLD_GLOBAL) ||
       !dlopen("libc++abi.so.1", RTLD_NOW | RTLD_GLOBAL)) {
     fputs(dlerror(), stderr);
     return 2;

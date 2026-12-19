@@ -65,6 +65,20 @@ clockid_t darwin_clock(int clock) {
 int timezone_object;
 std::string timezone_name;
 
+void arc4random_buf(void *output, size_t size) {
+  if (shim_sec_random_copy_bytes(nullptr, size,
+                                 static_cast<unsigned char *>(output))) {
+    fputs("secure randomness is unavailable\n", stderr);
+    _exit(86);
+  }
+}
+
+uint32_t arc4random_u32() {
+  uint32_t value;
+  arc4random_buf(&value, sizeof(value));
+  return value;
+}
+
 } // namespace
 
 void *sec_random_default = nullptr;
@@ -84,25 +98,13 @@ extern "C" int shim_sec_random_copy_bytes(void *, size_t size,
   }
   return 0;
 }
-extern "C" void shim_arc4random_buf(void *output, size_t size) {
-  if (shim_sec_random_copy_bytes(nullptr, size,
-                                 static_cast<unsigned char *>(output))) {
-    fputs("secure randomness is unavailable\n", stderr);
-    _exit(86);
-  }
-}
-extern "C" uint32_t shim_arc4random() {
-  uint32_t value;
-  shim_arc4random_buf(&value, sizeof(value));
-  return value;
-}
 extern "C" uint32_t shim_arc4random_uniform(uint32_t upper) {
   if (upper < 2)
     return 0;
   const uint32_t threshold = -upper % upper;
   uint32_t value;
   do {
-    value = shim_arc4random();
+    value = arc4random_u32();
   } while (value < threshold);
   return value % upper;
 }
@@ -121,16 +123,6 @@ extern "C" void shim_uuid_generate(unsigned char *output) {
   }
   output[6] = (output[6] & 0x0f) | 0x40;
   output[8] = (output[8] & 0x3f) | 0x80;
-}
-extern "C" void shim_uuid_unparse(const unsigned char *value, char *output) {
-  if (!value || !output)
-    return;
-  snprintf(output, 37,
-           "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-"
-           "%02x%02x%02x%02x%02x%02x",
-           value[0], value[1], value[2], value[3], value[4], value[5], value[6],
-           value[7], value[8], value[9], value[10], value[11], value[12],
-           value[13], value[14], value[15]);
 }
 
 // --- Malloc zones ---
@@ -312,14 +304,6 @@ int shim_clock_gettime(int clock, timespec *value) {
     return -1;
   }
   return clock_gettime(native, value);
-}
-int shim_clock_getres(int clock, timespec *value) {
-  const auto native = darwin_clock(clock);
-  if (native == clockid_t(-1)) {
-    errno = EINVAL;
-    return -1;
-  }
-  return clock_getres(native, value);
 }
 uint64_t shim_clock_gettime_nsec(int clock) {
   timespec value{};

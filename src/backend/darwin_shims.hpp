@@ -7,7 +7,6 @@
 #include <pthread.h>
 #include <string>
 #include <sys/socket.h>
-#include <sys/uio.h>
 #include <time.h>
 
 struct SinCos {
@@ -66,19 +65,6 @@ struct DarwinAddrInfo {
 };
 static_assert(sizeof(DarwinAddrInfo) == 48);
 
-struct DarwinMessageHeader {
-  void *name;
-  socklen_t name_length;
-  uint32_t name_padding;
-  iovec *vectors;
-  int vector_count;
-  uint32_t vector_padding;
-  void *control;
-  socklen_t control_length;
-  int flags;
-};
-static_assert(sizeof(DarwinMessageHeader) == 48);
-
 // Shared rune locale table and runtime helpers
 alignas(16) extern unsigned char default_rune_locale[4096];
 extern void *sec_random_default;
@@ -107,11 +93,8 @@ int shim_atexit(void (*function)());
 void *shim_dlsym(void *h, const char *n);
 int shim_strerror_r(int error, char *buffer, size_t size);
 int shim_sec_random_copy_bytes(void *, size_t size, unsigned char *output);
-void shim_arc4random_buf(void *output, size_t size);
-uint32_t shim_arc4random();
 uint32_t shim_arc4random_uniform(uint32_t upper);
 void shim_uuid_generate(unsigned char *output);
-void shim_uuid_unparse(const unsigned char *value, char *output);
 void *shim_malloc_zone_malloc(void *, size_t size);
 void *shim_malloc_zone_calloc(void *, size_t count, size_t size);
 void *shim_malloc_zone_valloc(void *, size_t size);
@@ -145,7 +128,6 @@ int shim_tlv_atexit(void (*f)(void *), void *p);
 
 void *shim_objc_pool_push();
 void shim_objc_pool_pop(void *token);
-void *shim_metal_device();
 bool shim_apple_platform_available(uint32_t, const void *);
 void *shim_objc_retain(void *object);
 void shim_objc_release(void *object);
@@ -158,21 +140,11 @@ std::exception_ptr *shim_exception_assign(
     std::exception_ptr *out, const std::exception_ptr *source) noexcept;
 void shim_exception_destroy(std::exception_ptr *value) noexcept;
 int shim_clock_gettime(int clock, timespec *value);
-int shim_clock_getres(int clock, timespec *value);
 uint64_t shim_clock_gettime_nsec(int clock);
 
 // Sync / pthread / dispatch
 void shim_spin_lock(int32_t *lock);
-bool shim_spin_trylock(int32_t *lock);
 void shim_spin_unlock(int32_t *lock);
-int32_t shim_atomic_add32(int32_t value, int32_t *target);
-int64_t shim_atomic_add64(int64_t value, int64_t *target);
-int32_t shim_atomic_increment32(int32_t *target);
-int32_t shim_atomic_decrement32(int32_t *target);
-int64_t shim_atomic_increment64(int64_t *target);
-int64_t shim_atomic_decrement64(int64_t *target);
-bool shim_atomic_compare32(int32_t old, int32_t next, int32_t *target);
-bool shim_atomic_compare64(int64_t old, int64_t next, int64_t *target);
 int shim_pthread_once(void *token, void (*initializer)());
 void shim_dispatch_once(long *token, void *context,
                         void (*initializer)(void *));
@@ -188,11 +160,8 @@ int shim_pthread_attr_setdetachstate(void *value, int state);
 int shim_pthread_attr_setstacksize(void *value, size_t size);
 int shim_pthread_create(pthread_t *thread, void *value,
                         void *(*start)(void *), void *argument);
-int shim_rw_init(void *p, const void *a);
 int shim_rw_rdlock(void *p);
 int shim_rw_wrlock(void *p);
-int shim_rw_tryrdlock(void *p);
-int shim_rw_trywrlock(void *p);
 int shim_rw_unlock(void *p);
 int shim_rw_destroy(void *p);
 int shim_mutex_init(void *p, const void *attr);
@@ -211,7 +180,6 @@ void shim_cpp_cv_wait(void *p, void *lock);
 void shim_cpp_cv_timed_wait(void *p, void *lock,
                             int64_t nanoseconds_since_epoch);
 bool shim_cpp_mutex_try_lock(void *p);
-void shim_promise_void_get_future(void *output, void *promise);
 int shim_threadid(pthread_t t, uint64_t *out);
 int shim_pthread_main_np();
 }
@@ -229,14 +197,10 @@ int shim_readdir_r(DIR *directory, DarwinDirent *entry, DarwinDirent **result);
 int shim_fcntl(int fd, int cmd, ...);
 void *shim_mmap(void *p, size_t n, int prot, int flags, int fd, off_t offset);
 }
-int shim_ioctl(int fd, unsigned long request, void *argument);
-void shim_filesystem_rename(const void *sourcePath, const void *targetPath,
-                            void *errorCode);
 
 // Networking / I/O
 ssize_t shim_read(int fd, void *buffer, size_t size);
 ssize_t shim_write(int fd, const void *buffer, size_t size);
-ssize_t shim_writev(int fd, const iovec *vectors, int count);
 int shim_poll(pollfd *fds, nfds_t count, int timeout);
 int shim_close(int fd);
 int shim_socket(int domain, int type, int protocol);
@@ -248,24 +212,11 @@ int shim_getaddrinfo(const char *node, const char *service,
 void shim_freeaddrinfo(DarwinAddrInfo *value);
 int shim_bind(int socket_fd, const void *address, socklen_t size);
 int shim_connect(int socket_fd, const void *address, socklen_t size);
-int shim_connectx();
-int shim_getsockname(int socket_fd, void *address, socklen_t *size);
-int shim_listen(int socket_fd, int backlog);
-int shim_accept(int socket_fd, void *address, socklen_t *size);
 ssize_t shim_send(int socket_fd, const void *buffer, size_t size, int flags);
-ssize_t shim_sendto(int socket_fd, const void *buffer, size_t size, int flags,
-                    const void *address, socklen_t address_size);
-ssize_t shim_recvfrom(int socket_fd, void *buffer, size_t size, int flags,
-                      void *address, socklen_t *address_size);
-ssize_t shim_sendmsg(int socket_fd, const DarwinMessageHeader *message,
-                     int flags);
-ssize_t shim_recvmsg(int socket_fd, DarwinMessageHeader *message, int flags);
 int shim_setsockopt(int socket_fd, int level, int option, const void *value,
                     socklen_t size);
 int shim_getsockopt(int socket_fd, int level, int option, void *value,
                     socklen_t *size);
-int shim_notify_register();
-int shim_notify_cancel();
 int shim_fd_overflow(int fd);
 extern "C" int shim_sysctl(const int *name, unsigned name_length, void *,
                            size_t *old_size, const void *, size_t);

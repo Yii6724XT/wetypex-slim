@@ -5,7 +5,6 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
-#include <dlfcn.h>
 #include <map>
 #include <pthread.h>
 #include <sched.h>
@@ -83,6 +82,12 @@ std::map<void *, int> once_states;
 pthread_t host_main_thread{};
 bool host_main_thread_initialized = false;
 
+bool spin_trylock(int32_t *lock) {
+  int32_t expected = 0;
+  return __atomic_compare_exchange_n(lock, &expected, 1, false,
+                                      __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
+}
+
 } // namespace
 
 void initialize_main_thread() {
@@ -90,44 +95,13 @@ void initialize_main_thread() {
   host_main_thread_initialized = true;
 }
 
-// --- Spinlocks & atomics ---
-bool shim_spin_trylock(int32_t *lock) {
-  int32_t expected = 0;
-  return __atomic_compare_exchange_n(lock, &expected, 1, false,
-                                      __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
-}
+// --- Spinlocks ---
 void shim_spin_lock(int32_t *lock) {
-  while (!shim_spin_trylock(lock))
+  while (!spin_trylock(lock))
     sched_yield();
 }
 void shim_spin_unlock(int32_t *lock) {
   __atomic_store_n(lock, 0, __ATOMIC_RELEASE);
-}
-int32_t shim_atomic_add32(int32_t value, int32_t *target) {
-  return __atomic_add_fetch(target, value, __ATOMIC_SEQ_CST);
-}
-int64_t shim_atomic_add64(int64_t value, int64_t *target) {
-  return __atomic_add_fetch(target, value, __ATOMIC_SEQ_CST);
-}
-int32_t shim_atomic_increment32(int32_t *target) {
-  return shim_atomic_add32(1, target);
-}
-int32_t shim_atomic_decrement32(int32_t *target) {
-  return shim_atomic_add32(-1, target);
-}
-int64_t shim_atomic_increment64(int64_t *target) {
-  return shim_atomic_add64(1, target);
-}
-int64_t shim_atomic_decrement64(int64_t *target) {
-  return shim_atomic_add64(-1, target);
-}
-bool shim_atomic_compare32(int32_t old, int32_t next, int32_t *target) {
-  return __atomic_compare_exchange_n(target, &old, next, false,
-                                      __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
-}
-bool shim_atomic_compare64(int64_t old, int64_t next, int64_t *target) {
-  return __atomic_compare_exchange_n(target, &old, next, false,
-                                      __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
 }
 
 // --- pthread attributes & creation ---
@@ -182,25 +156,11 @@ extern "C" int shim_pthread_create(pthread_t *thread, void *value,
 }
 
 // --- rwlock ---
-extern "C" int shim_rw_init(void *p, const void *a) {
-  if (a) {
-    errno = ENOTSUP;
-    return ENOTSUP;
-  }
-  rwlock_for(p);
-  return 0;
-}
 extern "C" int shim_rw_rdlock(void *p) {
   return pthread_rwlock_rdlock(rwlock_for(p));
 }
 extern "C" int shim_rw_wrlock(void *p) {
   return pthread_rwlock_wrlock(rwlock_for(p));
-}
-extern "C" int shim_rw_tryrdlock(void *p) {
-  return pthread_rwlock_tryrdlock(rwlock_for(p));
-}
-extern "C" int shim_rw_trywrlock(void *p) {
-  return pthread_rwlock_trywrlock(rwlock_for(p));
 }
 extern "C" int shim_rw_unlock(void *p) {
   return pthread_rwlock_unlock(rwlock_for(p));
@@ -325,36 +285,6 @@ extern "C" void shim_cpp_cv_timed_wait(void *p, void *lock,
 }
 extern "C" bool shim_cpp_mutex_try_lock(void *p) {
   return shim_mutex_trylock(p) == 0;
-}
-extern "C" __attribute__((used, noinline)) void shim_promise_void_get_future(
-    void *output, void *promise) {
-  // Flurry constructs libc++'s __assoc_sub_state inline with Darwin's static
-  // pthread signatures, then calls the dynamically imported get_future().
-  // Linux libc++ operates on the embedded native pthread objects directly.
-  // Convert those two fields before crossing that ABI boundary.
-  auto *state = promise ? *static_cast<void **>(promise) : nullptr;
-  if (state) {
-    auto *bytes = static_cast<unsigned char *>(state);
-    auto *mutex = reinterpret_cast<pthread_mutex_t *>(bytes + 0x18);
-    auto *condition = reinterpret_cast<pthread_cond_t *>(bytes + 0x58);
-    if (*reinterpret_cast<uint64_t *>(mutex) == 0x32aaaba7ULL) {
-      memset(mutex, 0, sizeof(*mutex));
-      pthread_mutex_init(mutex, nullptr);
-    }
-    if (*reinterpret_cast<uint64_t *>(condition) == 0x3cb0b1bbULL) {
-      memset(condition, 0, sizeof(*condition));
-      pthread_cond_init(condition, nullptr);
-    }
-  }
-  using Original = void (*)(void *, void *);
-  static Original original = [] {
-    void *library = dlopen(active_libcxx_path.c_str(), RTLD_NOW | RTLD_NOLOAD);
-    return reinterpret_cast<Original>(
-        dlsym(library, "_ZNSt3__17promiseIvE10get_futureEv"));
-  }();
-  if (!original)
-    _exit(86);
-  original(output, promise);
 }
 extern "C" int shim_threadid(pthread_t t, uint64_t *out) {
   if (t && !pthread_equal(t, pthread_self()))
