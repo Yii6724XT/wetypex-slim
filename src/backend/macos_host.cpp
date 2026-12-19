@@ -1159,7 +1159,6 @@ asm(".text\n.global shim_tlv\nshim_tlv:\n"
     "224(%rsp),%xmm14\nmovdqu 240(%rsp),%xmm15\n"
     "add $264,%rsp\npop %r11\npop %r10\npop %r9\npop %r8\npop %rcx\npop "
     "%rdx\npop %rsi\npop %rdi\nret\n");
-#error Unsupported runtime host architecture
 extern "C" int __cxa_thread_atexit_impl(void (*)(void *), void *, void *);
 extern "C" int shim_tlv_atexit(void (*f)(void *), void *p) {
   return __cxa_thread_atexit_impl(f, p, (void *)&stack_guard);
