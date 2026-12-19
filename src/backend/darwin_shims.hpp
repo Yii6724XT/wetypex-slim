@@ -84,6 +84,7 @@ alignas(16) extern unsigned char default_rune_locale[4096];
 extern void *sec_random_default;
 
 void initialize_rune_locale();
+void initialize_main_thread();
 bool absent_platform_class(const std::string &name);
 void *resolve_darwin_symbol(const std::string &name);
 int darwin_errno(int value);
@@ -126,6 +127,7 @@ void *shim_reallocf(void *pointer, size_t size);
 void shim_free(void *value);
 int shim_sysctlbyname(const char *name, void *old_value, size_t *old_size,
                       const void *, size_t);
+long shim_sysconf(int name);
 void *shim_timezone_default();
 void *shim_timezone_name(void *p);
 const char *shim_cf_string_ptr(void *p, uint32_t enc);
@@ -211,6 +213,7 @@ void shim_cpp_cv_timed_wait(void *p, void *lock,
 bool shim_cpp_mutex_try_lock(void *p);
 void shim_promise_void_get_future(void *output, void *promise);
 int shim_threadid(pthread_t t, uint64_t *out);
+int shim_pthread_main_np();
 }
 
 // Filesystem / mmap / ioctl

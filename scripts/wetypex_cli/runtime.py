@@ -107,7 +107,7 @@ def _prepare_from_archive(archive_path: pathlib.Path, target: pathlib.Path, prof
             if _sha256_file(staging / "image.macho") != engine_spec["slice_sha256"]:
                 raise ValueError("x86_64 Mach-O 切片 SHA-256 校验失败")
 
-            dict_prefix = "WeType.app/Contents/Resources/"
+            dict_prefix = "WeType.app/Contents/Resources/imeData.bundle/"
             for name, meta in sorted(profile["dictionaries"].items()):
                 payload = archive.read(dict_prefix + name)
                 if len(payload) != meta["size"] or hashlib.sha256(payload).hexdigest() != meta["sha256"]:

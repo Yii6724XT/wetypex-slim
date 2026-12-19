@@ -1,12 +1,12 @@
 {
-  "version": "3.0.3.697",
+  "version": "3.0.4.702",
   "architecture": "x86_64",
-  "url": "https://download.weread.qq.com/app/wxkb/mac/3.0.3/WeType_3.0.3_697.zip",
-  "sha256": "1b07a07fc2402b7764eac9a3ea27224fca510842a7f4bc1ea972210611a814db",
+  "url": "https://download.weread.qq.com/app/wxkb/mac/3.0.4/WeType_3.0.4_702.zip",
+  "sha256": "1622d096fec66566c1c1c67bf81bda7c8ad3a64dbf90f7b5cdf75c3a322e4898",
   "engine": {
     "member": "WeType.app/Contents/MacOS/WeType",
-    "sha256": "2d900d066604b60ebe7b31897b6ef79d29d6ad581c6a6684d3ffa706442ee37e",
-    "slice_sha256": "e931d9eeaca91b4317d4d0521dc88fbaf8b039e00b4c8ad19750f64dcebefbaa"
+    "sha256": "bba1e26b85c7b673e4280b54b8ebd6792d0006cb87c51c40d29ff409868fa387",
+    "slice_sha256": "dd377bcfa909b473f95d946d7bbcbb7e418e029075bdcf88f99073eb3a7fa01f"
   },
   "dictionaries": {
     "bccn.bin": {
@@ -34,16 +34,12 @@
       "size": 1087688
     },
     "cell_dict.n7k.zh": {
-      "sha256": "0b2a1e40d41f449155fab67f4c70dcfe98afc28ecdf875f0ae56d77816969524",
-      "size": 441738
+      "sha256": "58cc61ddc244ae96e398ffb708add5817a682b1e44689fc170b09c6d25af4459",
+      "size": 1442199
     },
     "cell_dict.sc.zh": {
       "sha256": "b32eeb306d67a3a2af856198b9aae32c46b80b8e7a5f03f0f0701aebea823676",
       "size": 32056
-    },
-    "cell_dict.ssrc.zh": {
-      "sha256": "0a5ac7d40a6b639f422eb97664d574a2e99ee63b03136a6ee6733a98c2887ffb",
-      "size": 319557
     },
     "ckvdmac.bin": {
       "sha256": "96dc854048331d760e326ab08a1ddc2befb6050fd8d49879ce18a29c94be7f16",
@@ -62,8 +58,8 @@
       "size": 1872
     },
     "index.json": {
-      "sha256": "b0bb5d0638a56a33e99a2b17a71ea0ed7150b6c23c3b6c5c32a263c4aea98987",
-      "size": 6532
+      "sha256": "cb6467b94a2b635d4c0be627790d0cc07521c4070361b13bfd23346ad07085a8",
+      "size": 6523
     },
     "lmcnmac.bin": {
       "sha256": "79a5a0d743aa573f928c4bbc19f9117cc88fe0b0580d995026e9b09c2af6c6b2",
@@ -76,6 +72,10 @@
     "md.bin": {
       "sha256": "7d0bccdda22be26f0d90fae5f16a091d7185042af441b910ad0122a0968d8921",
       "size": 22482
+    },
+    "mdcimpc.bin": {
+      "sha256": "503024a09c7060328ad8d212366627fc9b8f4b701917ab1e5abaf3004fb1f235",
+      "size": 430000
     },
     "mdltrpc.bin": {
       "sha256": "4795dfe3c552c41c4ed85e5339f04a4ccd28ffc9007c713ed540c3c977a933ac",

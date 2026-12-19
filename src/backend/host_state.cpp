@@ -20,7 +20,7 @@ uintptr_t stack_guard = 0xa35197bd82e436c1ULL;
 bool service_mode = false;
 std::string workspace_root = "/work";
 std::string user_dictionary_path = "/work/userDict";
-std::string upstream_app_version = "3.0.3(697)";
+std::string upstream_app_version = "3.0.4(702)";
 
 namespace {
 std::mutex userDataMutex;

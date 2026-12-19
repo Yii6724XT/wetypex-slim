@@ -176,6 +176,7 @@ int main(int argc, char **argv) {
   if (!service_mode)
     alarm(15);
   initialize_rune_locale();
+  initialize_main_thread();
   setvbuf(stderr, nullptr, _IONBF, 0);
   struct sigaction sa{};
   sa.sa_sigaction = crash;

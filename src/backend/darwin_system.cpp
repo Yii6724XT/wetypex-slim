@@ -227,6 +227,27 @@ extern "C" int shim_sysctlbyname(const char *name, void *old_value,
   return -1;
 }
 
+extern "C" long shim_sysconf(int name) {
+  // Translate Darwin <sys/unistd.h> _SC_* identifiers to Linux values.
+  switch (name) {
+  case 3: return sysconf(_SC_CLK_TCK);
+  case 5: return sysconf(_SC_OPEN_MAX);
+  case 29: return sysconf(_SC_PAGESIZE);
+  case 56: return sysconf(_SC_IOV_MAX);
+  case 57: return sysconf(_SC_NPROCESSORS_CONF);
+  case 58: return sysconf(_SC_NPROCESSORS_ONLN);
+  case 70: return sysconf(_SC_GETGR_R_SIZE_MAX);
+  case 71: return sysconf(_SC_GETPW_R_SIZE_MAX);
+  case 72: return sysconf(_SC_HOST_NAME_MAX);
+  case 91: return sysconf(_SC_THREAD_SAFE_FUNCTIONS);
+  case 200: return sysconf(_SC_PHYS_PAGES);
+  default:
+    fprintf(stderr, "UNSUPPORTED sysconf %d\n", name);
+    errno = EINVAL;
+    return -1;
+  }
+}
+
 // --- CoreFoundation timezone/string/time stubs ---
 extern "C" void *shim_timezone_default() {
   const char *tz = getenv("TZ");

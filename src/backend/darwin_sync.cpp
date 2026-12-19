@@ -80,8 +80,15 @@ std::set<void *> dispatch_semaphores;
 pthread_mutex_t once_lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t once_condition = PTHREAD_COND_INITIALIZER;
 std::map<void *, int> once_states;
+pthread_t host_main_thread{};
+bool host_main_thread_initialized = false;
 
 } // namespace
+
+void initialize_main_thread() {
+  host_main_thread = pthread_self();
+  host_main_thread_initialized = true;
+}
 
 // --- Spinlocks & atomics ---
 bool shim_spin_trylock(int32_t *lock) {
@@ -354,6 +361,11 @@ extern "C" int shim_threadid(pthread_t t, uint64_t *out) {
     return ENOTSUP;
   *out = syscall(SYS_gettid);
   return 0;
+}
+extern "C" int shim_pthread_main_np() {
+  if (host_main_thread_initialized)
+    return pthread_equal(pthread_self(), host_main_thread) ? 1 : 0;
+  return syscall(SYS_gettid) == getpid() ? 1 : 0;
 }
 
 // --- once & dispatch semaphores ---

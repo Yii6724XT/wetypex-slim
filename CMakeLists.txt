@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(wetypex-slim VERSION 3.0.3.697 LANGUAGES C CXX)
+project(wetypex-slim VERSION 3.0.4.702 LANGUAGES C CXX)
 if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
