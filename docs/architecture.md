@@ -21,7 +21,6 @@ WeTypeX 在原生 Linux x86-64 进程中加载微信输入法 macOS 版的 C/C++
 | --- | --- | --- |
 | `wetypex` | `/usr/bin/` | 统一中文 CLI（`status` / `runtime` / `account` / `sync` / `hotword`），默认表格/摘要排版并支持 `--json` |
 | `wetypex-backend` | `/usr/lib64/wetypex-slim/` | 校验锁并 `exec` 到 Bubblewrap 沙箱中的持久输入核心（`wetypex-engine-host /input serve`） |
-| `wetypex-account` | `/usr/lib64/wetypex-slim/` | 供输入法插件内部调用的 `set-functions` 薄入口 |
 | `wetypex-syncd` | `/usr/lib64/wetypex-slim/` | 跨设备文字与 PNG 图片剪贴板双向同步守护进程 |
 | `wetypex_cli/` | `/usr/share/wetypex-slim/` | 纯 Python 标准库核心包（`paths` / `ipc` / `account` / `runtime` / `backend` / `clipboard_cos` / `clipboard_io` / `syncd` / `ui` / `cli`） |
 

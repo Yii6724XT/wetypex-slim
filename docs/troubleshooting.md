@@ -44,7 +44,7 @@ ps -ef | grep wetypex-engine-host | grep -v grep
 
 ### 5. 跨设备剪贴板不工作
 
-1. 确认已完成配对且 `device_clipboard_sync` 已开启（或用 `wetypex account status` 核对功能开关包含“跨设备剪贴板”）。
+1. 确认已完成配对且已开启跨设备剪贴板（用 `wetypex account status` 查看，或运行 `wetypex account features --clipboard on` 开启）。
 2. 确认 `wetypex-syncd` 进程正在运行，且 `wl-clipboard` 与 `/usr/lib64/wetypex-slim/wetypex-clipboard-set` 已安装。
 3. Wayland 下可单独测试协议探测：`/usr/lib64/wetypex-slim/wetypex-clipboard-set --wayland-clipboard-protocols`。
 

@@ -43,15 +43,9 @@
 
 组合输入期间固定支持 `-`/`=`、`[`/`]`、`PageUp`/`PageDown` 翻页，`↑`/`↓`/`←`/`→`/`Home`/`End` 移动光标或候选高亮，`空格`/`1`–`9` 选词，`Enter` 提交原文，`Esc` 取消。
 
-### 跨设备（`Devices`）
+### 跨设备功能开关
 
-| 选项 | `config.json` 键 | 默认值 | 功能位 |
-| --- | --- | --- | --- |
-| 跨设备复制粘贴 | `device_clipboard_sync` | `false` | `0x1` |
-| 个人词库同步 | `device_dictionary_sync` | `false` | `0x4` |
-| 常用语同步 | `device_phrase_sync` | `false` | `0x2` |
-
-修改这三个开关后，插件会自动调用 `wetypex-account set-functions` 将新掩码写回官方设备组（前提是已完成配对且未开启单机模式）。
+跨设备复制粘贴、常用语同步和个人词库同步属于设备组服务端状态，不再在 `fcitx5-configtool` 中展示或写入本地 `config.json`，请统一通过下方的 `wetypex account features` 查看和修改。
 
 ## 本地常用语管理（`wetypex hotword`）
 
