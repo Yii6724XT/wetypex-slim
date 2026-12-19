@@ -205,27 +205,6 @@ static size_t displayCursorForRaw(const std::string &raw,
   return display;
 }
 
-static void startProcess(const std::vector<std::string> &args) {
-  if (args.empty())
-    return;
-  std::vector<char *> argv;
-  argv.reserve(args.size() + 1);
-  for (const auto &arg : args)
-    argv.push_back(const_cast<char *>(arg.c_str()));
-  argv.push_back(nullptr);
-  posix_spawn_file_actions_t actions;
-  posix_spawn_file_actions_init(&actions);
-  posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-  posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
-  posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
-  pid_t pid = -1;
-  if (posix_spawn(&pid, argv[0], &actions, nullptr, argv.data(), environ) == 0) {
-    // Detach helper process via SIGCHLD/non-blocking wait not needed for short-lived call;
-    // reap later via waitpid(-1, ..., WNOHANG) in the timer or ignore if parent exits.
-  }
-  posix_spawn_file_actions_destroy(&actions);
-}
-
 static bool bareModifier(const Key &key) {
   return key.isModifier() &&
          !(key.states().toInteger() & uint32_t(KeyState::SimpleMask) &
@@ -304,7 +283,36 @@ class WeType : public InputMethodEngineV2 {
   bool restartNeedsOpen_ = false;
   std::string inbound_, outbound_;
   pid_t syncChild_ = -1;
+  std::vector<pid_t> helperPids_;
   bool replayingKeys_ = false;
+
+  void startProcess(const std::vector<std::string> &args) {
+    if (args.empty())
+      return;
+    std::vector<char *> argv;
+    argv.reserve(args.size() + 1);
+    for (const auto &arg : args)
+      argv.push_back(const_cast<char *>(arg.c_str()));
+    argv.push_back(nullptr);
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+    pid_t pid = -1;
+    if (posix_spawn(&pid, argv[0], &actions, nullptr, argv.data(), environ) == 0 && pid > 0)
+      helperPids_.push_back(pid);
+    posix_spawn_file_actions_destroy(&actions);
+  }
+
+  void reapHelpers() {
+    for (auto it = helperPids_.begin(); it != helperPids_.end();) {
+      if (waitpid(*it, nullptr, WNOHANG) == *it || errno == ECHILD)
+        it = helperPids_.erase(it);
+      else
+        ++it;
+    }
+  }
   int pageSize_ = 5;
   bool vertical_ = false, chinesePunctuation_ = true, networkEnabled_ = true;
   wetype_config::WeTypeConfig config_;
@@ -1290,8 +1298,7 @@ public:
     timer_ = instance_->eventLoop().addTimeEvent(
         CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + 100000, 0,
         [this](auto *source, uint64_t time) {
-          while (waitpid(-1, nullptr, WNOHANG) > 0) {
-          }
+          reapHelpers();
           bool pending = false;
           uint64_t panelWake = 0;
           for (auto &[id, ref] : contexts_)
@@ -1343,6 +1350,7 @@ public:
     timer_.reset();
     stop();
     stopSync();
+    reapHelpers();
   }
 
   const Configuration *getConfig() const override { return &config_; }
