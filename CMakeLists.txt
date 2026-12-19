@@ -63,11 +63,13 @@ add_executable(wetypex-engine-host
   src/backend/macos_host.cpp
   src/backend/host_state.cpp
   src/backend/darwin_runtime.cpp
+  src/backend/darwin_system.cpp
   src/backend/darwin_sync.cpp
   src/backend/darwin_fs.cpp
   src/backend/darwin_net.cpp
   src/backend/darwin_resolve.cpp
   src/backend/macho_loader.cpp
+  src/backend/business_protocol.cpp
   src/backend/business_services.cpp
   src/backend/service_session.cpp
   src/backend/service_loop.cpp)
@@ -97,7 +99,8 @@ add_library(wetypex MODULE
   src/plugin/settings_store.cpp
   src/plugin/wetype_backend.cpp
   src/plugin/wetype_ui.cpp
-  src/plugin/wetype_input.cpp)
+  src/plugin/wetype_engine.cpp
+  src/plugin/wetype_keys.cpp)
 set_target_properties(wetypex PROPERTIES PREFIX "" CXX_STANDARD 20)
 target_link_libraries(wetypex PRIVATE Fcitx5::Core Fcitx5::Config Fcitx5::Utils
   LibIME::Pinyin PkgConfig::JSONC)
