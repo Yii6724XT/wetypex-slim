@@ -14,5 +14,5 @@
 | 术语 | 含义 |
 | --- | --- |
 | 适配层 | 本仓库构建并安装到 `/usr` 的开源组件（插件、兼容宿主、传输桥与辅助脚本）。 |
-| 原版运行时 | 由 `fcitx5-wetypex-setup` 从 `3.0.3.697` 官方 ZIP 校验解包到 `~/.local/share/fcitx5-wetypex/runtime` 的 x86-64 输入核心与词典。 |
+| 原版运行时 | 由 `fcitx5-wetypex-setup` 从官方 macOS ZIP 校验解包到 `~/.local/share/fcitx5-wetypex/runtime` 的 x86-64 输入核心与词典。 |
 | 单机模式 | 配置中的 `standalone` 开关：开启后输入后端在 `--unshare-net` 网络隔离下运行，关闭云候选与跨设备同步。 |

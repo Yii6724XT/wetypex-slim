@@ -1,6 +1,6 @@
 # 架构说明
 
-WeTypeX 在原生 Linux x86-64 进程中加载微信输入法 macOS 版 `3.0.3.697` 的 C/C++ 输入与业务核心，通过 Fcitx5 接入桌面输入。无需 Wine 或虚拟机。
+WeTypeX 在原生 Linux x86-64 进程中加载微信输入法 macOS 版的 C/C++ 输入与业务核心，通过 Fcitx5 接入桌面输入。无需 Wine 或虚拟机。
 
 ## 组件清单
 
@@ -10,9 +10,9 @@ WeTypeX 在原生 Linux x86-64 进程中加载微信输入法 macOS 版 `3.0.3.6
 | --- | --- | --- |
 | `wetypex.so` | `/usr/lib64/fcitx5/` | Fcitx5 5.1+（C++20）输入法插件：按键、候选、预编辑、提交与配置同步 |
 | `wetypex-engine-host` | `/usr/lib64/fcitx5-wetypex/` | Mach-O 加载器与 Darwin ABI 兼容宿主（线程、文件、时间、locale、CoreFoundation、libc++ 异常 ABI） |
-| `libkqueue.so` | `/usr/lib64/fcitx5-wetypex/` | 为原版 `3.0.3.697` 映像导出的 `_kqueue` / `_kevent` 提供 Linux 实现 |
+| `libkqueue.so` | `/usr/lib64/fcitx5-wetypex/` | 为原版映像导出的 `_kqueue` / `_kevent` 提供 Linux 实现 |
 | `locale.so` | `/usr/lib64/fcitx5-wetypex/` | 使用 `clang++ -stdlib=libc++` 构建的区域设置桥 |
-| `wcwss_bridge.so` | `/usr/lib64/fcitx5-wetypex/` | 将原版网络调用桥接到 Linux TLS/WebSocket（默认静态链接 `curl 8.22.0`） |
+| `wcwss_bridge.so` | `/usr/lib64/fcitx5-wetypex/` | 将原版网络调用桥接到 Linux TLS/WebSocket（默认静态链接内置 `libcurl`） |
 | `fcitx5-wetypex-clipboard-set` | `/usr/bin/` | 跨设备剪贴板读写与 Wayland data-control 协议探测（仅依赖 `Qt6::Gui` 与 `wayland-client`） |
 
 ### 辅助脚本
@@ -24,7 +24,7 @@ WeTypeX 在原生 Linux x86-64 进程中加载微信输入法 macOS 版 `3.0.3.6
 | `fcitx5-wetypex-syncd` | 跨设备文字与 PNG 图片剪贴板双向同步守护进程 |
 | `fcitx5-wetypex-sync` | 刷新设备组状态并经 `control.sock` 触发个人词库与常用语同步 |
 | `fcitx5-wetypex-hotword` | 经 `control.sock` 管理本地常用语（`list` / `set` / `del`） |
-| `fcitx5-wetypex-setup` | 下载/导入并校验单份 `3.0.3.697` x86-64 运行时（`setup_runtime.py` + `prepare_macos_runtime.py`） |
+| `fcitx5-wetypex-setup` | 下载/导入并校验单份官方 x86-64 运行时（`setup_runtime.py` + `prepare_macos_runtime.py`） |
 
 ## 进程与数据流
 
@@ -51,7 +51,7 @@ bwrap 沙箱 ─────────────── wetypex-engine-host (
 
 ## 运行时与沙箱
 
-- 只使用单份 `3.0.3.697` x86-64 官方 ZIP（清单位于 `/usr/share/fcitx5-wetypex/runtime-profiles.json`），校验压缩包、主程序、x86-64 Mach-O 切片与全部词典的 SHA-256。
+- 只使用单份官方 macOS x86-64 ZIP（当前固定版本与清单位于 `/usr/share/fcitx5-wetypex/runtime-profiles.json`），校验压缩包、主程序、x86-64 Mach-O 切片与全部词典的 SHA-256。
 - 原版核心在 `bwrap` 中以只读方式绑定 `/usr`、`/lib64`、运行库目录和 `/input`，仅允许写入各自状态目录（权限 `0700` / `0600`）。
 - 本机原生执行要求 CPU 支持 AVX 且具备 AES-NI 或 AVX2。
 

@@ -1,6 +1,6 @@
 # WeTypeX（自用精简版）
 
-在 Linux x86-64 上通过 **Fcitx5** 使用微信输入法原版输入核心（`3.0.3.697`）的精简自维护版本。
+在 Linux x86-64 上通过 **Fcitx5** 使用微信输入法原版输入核心的精简自维护版本。
 
 > [!IMPORTANT]
 > 本项目为非官方第三方开源兼容层，仅供个人学习交流使用；不包含、不分发任何微信输入法专有二进制或资源，原版运行时需用户自行从官方下载服务获取并遵守其使用条款。开启云候选或跨设备同步时会访问官方服务，单机模式可完全离线运行。
@@ -22,7 +22,7 @@
 **相比上游原版的精简内容**（原上游基线保留在 `archive` 标签，`main` 分支为精简自用版）：
 
 - 移除双拼、五笔、问 AI（`QtWebEngine`）、隔空传送（Flurry/WXP2P）、在线/离线语音（`Rust`/Sherpa/OpenCC）、独立 Qt 设置窗口、V 模式（`LayerShellQt`）、微信专属表情字体（`fontTools`/`Pillow`）、标点自动配对/转换、自动中英空格、英文补全、主题接管、KimPanel 多行网格、自动更新器、版本代热切换、ARM64/QEMU、多发行版打包与 CI。
-- 仅依赖**单份 `3.0.3.697` x86-64 官方安装包**，不再需要第二份旧版安装包。
+- 仅依赖**单份官方 macOS x86-64 安装包**（当前固定版本与校验清单见 `data/runtime-profiles.json`），不再需要第二份旧版安装包。
 
 ## 编译与安装
 
@@ -49,10 +49,10 @@ pkexec cmake --install build
 以日常使用输入法的普通用户身份执行（不要提权）：
 
 ```bash
-# 1. 下载并准备 3.0.3.697 x86-64 官方运行时
+# 1. 下载并准备官方 x86-64 运行时
 fcitx5-wetypex-setup --download --accept-upstream-license
 # 离线环境可改为：
-# fcitx5-wetypex-setup --archive /path/to/WeType_3.0.3_697.zip --accept-upstream-license
+# fcitx5-wetypex-setup --archive /path/to/WeType.zip --accept-upstream-license
 
 # 2. 校验原版核心与传输桥
 fcitx5-wetypex-setup --check --transport
@@ -104,7 +104,7 @@ fcitx5-wetypex-sync
 
 | 内容 | 默认位置 |
 | --- | --- |
-| 原版运行时（`3.0.3.697`） | `~/.local/share/fcitx5-wetypex/runtime` |
+| 原版运行时 | `~/.local/share/fcitx5-wetypex/runtime` |
 | 账户身份与原版业务状态 | `~/.local/share/fcitx5-wetypex/account` |
 | 用户词库、常用语与同步状态 | `~/.local/share/fcitx5-wetypex/state` |
 | WeTypeX 配置 | `~/.config/fcitx5/wetypex.json` |

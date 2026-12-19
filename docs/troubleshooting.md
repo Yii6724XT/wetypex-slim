@@ -23,7 +23,7 @@ fcitx5-diagnose | grep -i -E 'wetype|ibus|qt_im|xmodifiers'
 
 ### 2. `setup --check --transport` 失败
 
-- **`missing_runtime` 非空**：运行 `fcitx5-wetypex-setup --download --accept-upstream-license` 或 `--archive /path/to/WeType_3.0.3_697.zip --accept-upstream-license` 重新准备运行时。
+- **`missing_runtime` 非空**：运行 `fcitx5-wetypex-setup --download --accept-upstream-license` 或 `--archive /path/to/WeType.zip --accept-upstream-license` 重新准备运行时。
 - **`execution_ready` 为 `false`**：本精简版仅支持 x86-64 原生执行，需要 CPU 支持 AVX 且具备 AES-NI 或 AVX2。
 - **`libcurl bridge lacks WS/WSS support`**：确认使用默认 `-DWETYPE_BUNDLED_CURL=ON` 编译，或系统 `libcurl >= 8.9` 启用了 WebSocket。
 - **`bubblewrap (bwrap) is not installed`**：安装 `bubblewrap` 软件包。
