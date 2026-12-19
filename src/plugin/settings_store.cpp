@@ -72,12 +72,6 @@ std::filesystem::path runtimeRoot() {
          "wetypex-slim";
 }
 
-std::filesystem::path stateDirectory() {
-  const char *override = getenv("WETYPE_STATE_DIR");
-  return override && *override ? std::filesystem::path(override)
-                               : runtimeRoot() / "state";
-}
-
 std::optional<IdentityStamp> identityStamp() {
   const char *directory = getenv("WETYPE_ACCOUNT_STATE_DIR");
   const auto path = (directory ? std::filesystem::path(directory)
@@ -195,12 +189,6 @@ LoadedSettings loadSettingsIntoConfig(wetype_config::WeTypeConfig &config) {
   loadKeyOption(j.get(), shortcuts->traditionalSwitchKeys,
                 "traditional_switch_keys");
 
-  auto *devices = config.devices.mutableValue();
-  devices->clipboardSync.setValue(boolSetting("device_clipboard_sync", false));
-  devices->dictionarySync.setValue(
-      boolSetting("device_dictionary_sync", false));
-  devices->phraseSync.setValue(boolSetting("device_phrase_sync", false));
-
   for (const char *key :
        {"page_size", "vertical", "preedit_position", "chinese_punctuation"})
     if (j && json_object_is_type(j.get(), json_type_object))
@@ -249,11 +237,9 @@ void saveConfigToFile(const wetype_config::WeTypeConfig &config) {
   wire::put(json.get(), "traditional_switch_keys",
             fcitx::Key::keyListToString(*shortcuts.traditionalSwitchKeys));
 
-  const auto &devices = *config.devices;
-  wire::put(json.get(), "device_clipboard_sync", bool(*devices.clipboardSync));
-  wire::put(json.get(), "device_dictionary_sync",
-            bool(*devices.dictionarySync));
-  wire::put(json.get(), "device_phrase_sync", bool(*devices.phraseSync));
+  for (const char *key : {"device_clipboard_sync", "device_dictionary_sync",
+                          "device_phrase_sync"})
+    json_object_object_del(json.get(), key);
 
   storeSettings(json.get());
 }

@@ -224,7 +224,6 @@ void WeType::setConfig(const RawConfig &raw) {
     return;
   }
   if (networkEnabled_) {
-    applyDeviceFunctions();
     startSync();
   } else {
     stopSync();

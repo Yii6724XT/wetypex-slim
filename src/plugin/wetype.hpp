@@ -49,7 +49,6 @@ class WeType : public fcitx::InputMethodEngineV2 {
   bool restartNeedsOpen_ = false;
   std::string inbound_, outbound_;
   pid_t syncChild_ = -1;
-  std::vector<pid_t> helperPids_;
   bool replayingKeys_ = false;
 
   int pageSize_ = 5;
@@ -59,11 +58,8 @@ class WeType : public fcitx::InputMethodEngineV2 {
   std::optional<IdentityStamp> backendIdentity_;
 
   // Backend / IPC lifecycle (wetype_backend.cpp)
-  void startProcess(const std::vector<std::string> &args);
-  void reapHelpers();
   void startSync();
   void stopSync();
-  void applyDeviceFunctions();
   bool start();
   void stop();
   void scheduleRestart();

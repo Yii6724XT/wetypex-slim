@@ -107,8 +107,7 @@ target_link_libraries(wetypex PRIVATE Fcitx5::Core Fcitx5::Config Fcitx5::Utils
   LibIME::Pinyin PkgConfig::JSONC)
 target_compile_definitions(wetypex PRIVATE
   WETYPE_LAUNCHER="${WETYPE_SUPPORT_DIR}/wetypex-backend"
-  WETYPE_SYNCD="${WETYPE_SUPPORT_DIR}/wetypex-syncd"
-  WETYPE_ACCOUNT_TOOL="${WETYPE_SUPPORT_DIR}/wetypex-account")
+  WETYPE_SYNCD="${WETYPE_SUPPORT_DIR}/wetypex-syncd")
 target_compile_options(wetypex PRIVATE -Wall -Wextra)
 
 # Configured Python CLI and internal helper entry scripts
@@ -119,7 +118,7 @@ execute_process(COMMAND chmod 755 "${CMAKE_CURRENT_BINARY_DIR}/wetypex"
 if(NOT chmod_result EQUAL 0)
   message(FATAL_ERROR "Unable to make wetypex executable")
 endif()
-foreach(script backend account syncd)
+foreach(script backend syncd)
   configure_file(scripts/wetypex-${script}.py.in wetypex-${script} @ONLY)
   execute_process(COMMAND chmod 755 "${CMAKE_CURRENT_BINARY_DIR}/wetypex-${script}"
     RESULT_VARIABLE chmod_result)
@@ -140,7 +139,6 @@ install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/wetypex
   DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS
   ${CMAKE_CURRENT_BINARY_DIR}/wetypex-backend
-  ${CMAKE_CURRENT_BINARY_DIR}/wetypex-account
   ${CMAKE_CURRENT_BINARY_DIR}/wetypex-syncd
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wetypex-addon.conf

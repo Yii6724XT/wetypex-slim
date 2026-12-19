@@ -99,7 +99,6 @@ WeType::~WeType() {
   timer_.reset();
   stop();
   stopSync();
-  reapHelpers();
 }
 
 State *WeType::state(InputContext *ic) {

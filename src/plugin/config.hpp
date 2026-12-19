@@ -80,16 +80,9 @@ FCITX_CONFIGURATION(
         KeyListConstrain({KeyConstrainFlag::AllowModifierLess})};)
 
 FCITX_CONFIGURATION(
-    DeviceConfig,
-    Option<bool> clipboardSync{this, "ClipboardSync", "跨设备复制粘贴", false};
-    Option<bool> dictionarySync{this, "DictionarySync", "个人词库同步", false};
-    Option<bool> phraseSync{this, "PhraseSync", "常用语同步", false};)
-
-FCITX_CONFIGURATION(
     WeTypeConfig,
     Option<InputConfig> input{this, "Input", "输入"};
     Option<AppearanceConfig> appearance{this, "Appearance", "外观"};
-    Option<ShortcutConfig> shortcuts{this, "Shortcuts", "快捷键"};
-    Option<DeviceConfig> devices{this, "Devices", "跨设备"};)
+    Option<ShortcutConfig> shortcuts{this, "Shortcuts", "快捷键"};)
 
 } // namespace wetype_config

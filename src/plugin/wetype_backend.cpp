@@ -9,8 +9,6 @@
 #include <fcitx-utils/misc.h>
 #include <fcitx/inputpanel.h>
 #include <fcntl.h>
-#include <fstream>
-#include <iterator>
 #include <spawn.h>
 #include <string_view>
 #include <sys/socket.h>
@@ -21,39 +19,6 @@ extern char **environ;
 
 namespace wetypex {
 using namespace fcitx;
-
-void WeType::startProcess(const std::vector<std::string> &args) {
-  if (args.empty())
-    return;
-  std::vector<char *> argv;
-  argv.reserve(args.size() + 1);
-  for (const auto &arg : args)
-    argv.push_back(const_cast<char *>(arg.c_str()));
-  argv.push_back(nullptr);
-  posix_spawn_file_actions_t actions;
-  posix_spawn_file_actions_init(&actions);
-  posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null",
-                                   O_RDONLY, 0);
-  posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null",
-                                   O_WRONLY, 0);
-  posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null",
-                                   O_WRONLY, 0);
-  pid_t pid = -1;
-  if (posix_spawn(&pid, argv[0], &actions, nullptr, argv.data(), environ) ==
-          0 &&
-      pid > 0)
-    helperPids_.push_back(pid);
-  posix_spawn_file_actions_destroy(&actions);
-}
-
-void WeType::reapHelpers() {
-  for (auto it = helperPids_.begin(); it != helperPids_.end();) {
-    if (waitpid(*it, nullptr, WNOHANG) == *it || errno == ECHILD)
-      it = helperPids_.erase(it);
-    else
-      ++it;
-  }
-}
 
 void WeType::startSync() {
   if (syncChild_ > 0 && waitpid(syncChild_, nullptr, WNOHANG) == 0)
@@ -83,22 +48,6 @@ void WeType::stopSync() {
   while (waitpid(syncChild_, nullptr, 0) < 0 && errno == EINTR) {
   }
   syncChild_ = -1;
-}
-
-void WeType::applyDeviceFunctions() {
-  std::ifstream input(stateDirectory() / "sync-state.json");
-  std::string bytes((std::istreambuf_iterator<char>(input)), {});
-  auto st = wire::parse(bytes);
-  auto group = wire::number(st.get(), "group_id");
-  if (group <= 0)
-    return;
-  const auto &devices = *config_.devices;
-  uint64_t mask =
-      (uint64_t(wire::number(st.get(), "func_switch")) & ~uint64_t(7)) |
-      (*devices.clipboardSync ? 1 : 0) | (*devices.phraseSync ? 2 : 0) |
-      (*devices.dictionarySync ? 4 : 0);
-  startProcess({WETYPE_ACCOUNT_TOOL, "set-functions", std::to_string(group),
-                std::to_string(mask)});
 }
 
 void WeType::stop() {
@@ -415,7 +364,6 @@ void WeType::receive(const std::string &line) {
 }
 
 bool WeType::handleTimerTick(EventSourceTime *source, uint64_t time) {
-  reapHelpers();
   bool pending = false;
   uint64_t panelWake = 0;
   for (auto &[id, ref] : contexts_)

@@ -22,7 +22,6 @@ struct LoadedSettings {
 
 std::filesystem::path configPath();
 std::filesystem::path runtimeRoot();
-std::filesystem::path stateDirectory();
 std::optional<IdentityStamp> identityStamp();
 void storeSettings(json_object *json);
 LoadedSettings loadSettingsIntoConfig(wetype_config::WeTypeConfig &config);
