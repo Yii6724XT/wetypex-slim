@@ -1,10 +1,6 @@
 #include "text_helpers.hpp"
 #include <algorithm>
 #include <iterator>
-#include <libime/pinyin/pinyinencoder.h>
-#include <map>
-#include <queue>
-#include <vector>
 
 namespace wetypex {
 
@@ -71,89 +67,6 @@ size_t candidateArraySize(json_object *array) {
   return array && json_object_is_type(array, json_type_array)
              ? json_object_array_length(array)
              : 0;
-}
-
-std::string formatPinyinPreedit(const std::string &raw) {
-  if (std::any_of(raw.begin(), raw.end(),
-                  [](unsigned char c) { return c >= 'A' && c <= 'Z'; }))
-    return raw;
-  auto begin = std::find_if(raw.begin(), raw.end(), [](unsigned char c) {
-    return (c >= 'a' && c <= 'z') || c == '\'';
-  });
-  if (begin == raw.end())
-    return raw;
-  const size_t prefixSize = begin - raw.begin();
-  std::string input(begin, raw.end());
-  if (input.size() < 2 || input.find('\'') != std::string::npos ||
-      !std::all_of(input.begin(), input.end(),
-                   [](unsigned char c) { return c >= 'a' && c <= 'z'; }))
-    return raw;
-  auto graph = libime::PinyinEncoder::parseUserPinyin(
-      input, libime::PinyinFuzzyFlag::None);
-  using Node = libime::SegmentGraphNode;
-  std::queue<const Node *> pending;
-  std::map<const Node *, const Node *> previous;
-  pending.push(&graph.start());
-  previous[&graph.start()] = nullptr;
-  while (!pending.empty() && !previous.count(&graph.end())) {
-    auto *node = pending.front();
-    pending.pop();
-    for (const auto &next : node->nexts())
-      if (!previous.count(&next)) {
-        previous[&next] = node;
-        pending.push(&next);
-      }
-  }
-  if (!previous.count(&graph.end()))
-    return raw;
-  std::vector<size_t> boundaries;
-  for (auto *node = &graph.end(); node != &graph.start();
-       node = previous[node])
-    boundaries.push_back(node->index());
-  std::reverse(boundaries.begin(), boundaries.end());
-  if (boundaries.size() < 2)
-    return raw;
-  std::vector<size_t> displayBoundaries;
-  size_t start = 0;
-  for (size_t i = 0; i + 1 < boundaries.size(); ++i) {
-    auto segment = std::string_view(input).substr(start, boundaries[i] - start);
-    if (segment.size() == 1 && segment != "a" && segment != "e" &&
-        segment != "o")
-      break;
-    displayBoundaries.push_back(boundaries[i]);
-    start = boundaries[i];
-  }
-  if (displayBoundaries.empty())
-    return raw;
-  displayBoundaries.push_back(input.size());
-  std::string result = raw.substr(0, prefixSize);
-  start = 0;
-  for (size_t i = 0; i < displayBoundaries.size(); ++i) {
-    if (i)
-      result += '\'';
-    result.append(input, start, displayBoundaries[i] - start);
-    start = displayBoundaries[i];
-  }
-  return result;
-}
-
-size_t displayCursorForRaw(const std::string &raw,
-                           const std::string &displayed, size_t rawCursor) {
-  rawCursor = std::min(rawCursor, raw.size());
-  size_t source = 0, display = 0;
-  while (source < rawCursor && display < displayed.size()) {
-    if (displayed[display] == '\'' &&
-        (source >= raw.size() || raw[source] != '\'')) {
-      ++display;
-      continue;
-    }
-    ++source;
-    ++display;
-  }
-  while (display < displayed.size() && displayed[display] == '\'' &&
-         (source >= raw.size() || raw[source] != '\''))
-    ++display;
-  return display;
 }
 
 bool bareModifier(const fcitx::Key &key) {

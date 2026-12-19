@@ -98,16 +98,13 @@ void WeType::panel(InputContext *ic, State *s) {
     s->initialPanelDeadline = 0;
   }
   ic->inputPanel().setAuxUp(Text());
-  const std::string displayed =
-      !s->displayPreedit.empty() ? s->displayPreedit
-      : !pendingSpelling         ? formatPinyinPreedit(s->preedit)
-                                 : s->preedit;
+  const bool hasDisplay = !s->displayPreedit.empty();
+  const std::string &displayed = hasDisplay ? s->displayPreedit : s->preedit;
   Text text;
   if (!displayed.empty()) {
     text.append(displayed, TextFormatFlag::NoFlag);
-    text.setCursor(!s->displayPreedit.empty()
-                       ? std::min(s->displayCursor, displayed.size())
-                       : displayCursorForRaw(s->preedit, displayed, s->cursor));
+    text.setCursor(
+        std::min(hasDisplay ? s->displayCursor : s->cursor, displayed.size()));
   }
   ic->inputPanel().setClientPreedit(inlinePreedit ? text : Text());
   ic->inputPanel().setPreedit(inlinePreedit ? Text() : text);

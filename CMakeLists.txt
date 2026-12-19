@@ -23,7 +23,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Fcitx5Core 5.1 REQUIRED)
 find_package(Fcitx5Config REQUIRED)
 find_package(Fcitx5Utils REQUIRED)
-find_package(LibIMEPinyin 1.0.11 REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(JSONC REQUIRED IMPORTED_TARGET json-c)
 pkg_check_modules(WETYPE_WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
@@ -104,7 +103,7 @@ add_library(wetypex MODULE
   src/plugin/wetype_keys.cpp)
 set_target_properties(wetypex PROPERTIES PREFIX "" CXX_STANDARD 20)
 target_link_libraries(wetypex PRIVATE Fcitx5::Core Fcitx5::Config Fcitx5::Utils
-  LibIME::Pinyin PkgConfig::JSONC)
+  PkgConfig::JSONC)
 target_compile_definitions(wetypex PRIVATE
   WETYPE_LAUNCHER="${WETYPE_SUPPORT_DIR}/wetypex-backend"
   WETYPE_SYNCD="${WETYPE_SUPPORT_DIR}/wetypex-syncd")

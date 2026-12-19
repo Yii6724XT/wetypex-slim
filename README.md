@@ -32,7 +32,7 @@
 
 ```bash
 pkexec dnf install -y gcc gcc-c++ make cmake clang \
-  fcitx5-devel libime-devel json-c-devel libcurl-devel \
+  fcitx5-devel json-c-devel libcurl-devel \
   libcxx-devel qt6-qtbase-devel wayland-devel
 ```
 
