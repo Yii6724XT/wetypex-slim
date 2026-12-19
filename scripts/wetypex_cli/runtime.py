@@ -181,11 +181,9 @@ def install_from_download(progress_cb=None) -> dict:
 
 
 def _probe_core(command: list[str], timeout: int = 25) -> tuple[bool, str]:
-    cmd = list(command)
-    cmd[-1] = "serve"
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(
-            cmd,
+            command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=errors,
@@ -304,7 +302,7 @@ def validate_runtime(check_transport: bool = False) -> dict:
             support,
             pathlib.Path(work),
             network=False,
-            host_args=["/input", "validate"],
+            host_args=["/input", "serve"],
         )
         ok, err = _probe_core(cmd)
         result.update(core_ready=ok, core_error="" if ok else err, transport_checked=check_transport)

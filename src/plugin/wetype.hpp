@@ -43,7 +43,7 @@ class WeType : public fcitx::InputMethodEngineV2 {
   std::unique_ptr<fcitx::EventSourceTime> timer_;
   std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>>
       languageModifierWatcher_;
-  bool ready_ = false, failed_ = false, backendUpdates_ = false;
+  bool ready_ = false, failed_ = false;
   uint64_t activity_ = 0;
   uint64_t restartAt_ = 0, restartBackoff_ = 250000;
   bool restartNeedsOpen_ = false;
@@ -87,7 +87,7 @@ class WeType : public fcitx::InputMethodEngineV2 {
   std::string modeDescription(const State *s) const;
   void modeChanged(fcitx::InputContext *ic, State *s, bool notify = true);
 
-  // Input / key handling helpers (wetype_input.cpp)
+  // Input / key handling helpers (wetype_keys.cpp)
   State *state(fcitx::InputContext *ic);
   static void setCapsLock(fcitx::InputContext *ic, State *s, bool locked);
   std::string mappedSymbol(State *s, char ascii, bool asciiMode) const;

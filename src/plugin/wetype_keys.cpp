@@ -17,9 +17,6 @@ void WeType::typeCharacter(InputContext *ic, State *s, char character,
   s->preedit.insert(s->cursor, text);
   ++s->cursor;
   clearDisplayState(s);
-  if (networkEnabled_ && *config_.input->cloudCandidates && !backendUpdates_ &&
-      character != '\'')
-    s->cloudPollUntil = now(CLOCK_MONOTONIC) + 8000000;
   send(ic, "key", text);
   panel(ic, s);
   e.filterAndAccept();

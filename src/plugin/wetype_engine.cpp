@@ -243,7 +243,6 @@ void WeType::reset(const InputMethodEntry &, InputContextEvent &e) {
   s->preedit.clear();
   s->cursor = 0;
   clearDisplayState(s);
-  s->cloudPollUntil = 0;
   ic->inputPanel().reset();
   if (child_ > 0)
     send(ic, "reset");

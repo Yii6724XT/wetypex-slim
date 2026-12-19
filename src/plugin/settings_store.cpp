@@ -237,10 +237,6 @@ void saveConfigToFile(const wetype_config::WeTypeConfig &config) {
   wire::put(json.get(), "traditional_switch_keys",
             fcitx::Key::keyListToString(*shortcuts.traditionalSwitchKeys));
 
-  for (const char *key : {"device_clipboard_sync", "device_dictionary_sync",
-                          "device_phrase_sync"})
-    json_object_object_del(json.get(), key);
-
   storeSettings(json.get());
 }
 

@@ -7,7 +7,6 @@ import http.client
 import json
 import os
 import re
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -98,9 +97,7 @@ def aes_128_ctr(key: bytes, data: bytes, encrypt: bool = True) -> bytes:
 
 def _clipboard_md5(data: bytes) -> str:
     # MD5 is the checksum carried by this protocol.
-    if sys.version_info >= (3, 9):
-        return hashlib.md5(data, usedforsecurity=False).hexdigest()
-    return hashlib.md5(data).hexdigest()
+    return hashlib.md5(data, usedforsecurity=False).hexdigest()
 
 
 def _is_allowed_cos_url(url: str) -> bool:

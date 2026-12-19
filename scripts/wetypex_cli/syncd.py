@@ -58,9 +58,6 @@ def main(argv: list[str] | None = None) -> None:
         runtime_state.get("clipboard_baseline_pending", not last_clipboard_enabled)
     )
 
-    for obsolete in (state / "clipboard-inbox.json", state / "clipboard-outbox.json"):
-        obsolete.unlink(missing_ok=True)
-
     try:
         while True:
             helper_env = os.environ.copy()

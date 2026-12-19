@@ -65,7 +65,6 @@ void WeType::stop() {
     child_ = -1;
   }
   ready_ = false;
-  backendUpdates_ = false;
   restartAt_ = 0;
   outbound_.clear();
   inbound_.clear();
@@ -101,7 +100,6 @@ void WeType::invalidateSessions() {
       s->preedit.clear();
       s->cursor = 0;
       clearDisplayState(s);
-      s->cloudPollUntil = 0;
       if (s->active) {
         ic->inputPanel().reset();
         if (ic->hasFocus())
@@ -242,7 +240,6 @@ bool WeType::send(InputContext *ic, const char *op, const std::string &key,
   wire::put(json.get(), "revision", revision);
   wire::put(json.get(), "cursor", cursor);
   wire::put(json.get(), "mapped", mapped);
-  wire::put(json.get(), "pair_cursor", int64_t(-1));
   appendEngineConfigFields(json.get(), config_, chinesePunctuation_,
                            s->traditional);
   outbound_ += wire::dump(json.get()) + '\n';
@@ -282,7 +279,6 @@ void WeType::receive(const std::string &line) {
     return;
   if (wire::str(j.get(), "event") == "ready") {
     ready_ = true;
-    backendUpdates_ = wire::number(j.get(), "candidate_updates", 0);
     failed_ = false;
     restartBackoff_ = 250000;
     activity_ = now(CLOCK_MONOTONIC);
@@ -380,13 +376,6 @@ bool WeType::handleTimerTick(EventSourceTime *source, uint64_t time) {
           panelWake = s->initialPanelDeadline;
       }
       pending |= s->active && s->seq > s->applied;
-      if (networkEnabled_ && *config_.input->cloudCandidates &&
-          !backendUpdates_ && ready_ && s->active && ic->hasFocus() &&
-          !s->preedit.empty() && s->seq == s->applied &&
-          time < s->cloudPollUntil && time >= s->lastCloudPoll + 100000) {
-        s->lastCloudPoll = time;
-        send(ic, "poll");
-      }
     }
   if (child_ > 0 && (!ready_ || pending) &&
       time >= activity_ + (ready_ ? 30000000 : 180000000))

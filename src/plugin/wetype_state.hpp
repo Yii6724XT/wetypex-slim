@@ -23,7 +23,6 @@ struct State : fcitx::InputContextProperty {
   uint64_t appliedUpdate = 0;
   uint64_t initialPanelDeadline = 0;
   uint64_t initialPanelInputSeq = 0;
-  uint64_t cloudPollUntil = 0, lastCloudPoll = 0;
   int candidatePage = 0, candidateCursor = 0;
   wire::Json candidates, cloudFlags;
   std::string preedit;

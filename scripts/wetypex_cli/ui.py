@@ -89,17 +89,6 @@ def format_bool(value: bool, yes: str = "已启用", no: str = "未启用") -> s
     return ok_text(yes) if value else dim(no)
 
 
-def format_func_switch(mask: int) -> str:
-    parts = []
-    if mask & 1:
-        parts.append("跨设备剪贴板")
-    if mask & 2:
-        parts.append("常用语同步")
-    if mask & 4:
-        parts.append("个人词库同步")
-    return "、".join(parts) if parts else "全部关闭"
-
-
 def sync_switch_rows(mask: int) -> list[tuple[str, str]]:
     return [
         ("跨设备剪贴板", format_bool(bool(mask & 1), "开启", "关闭")),
