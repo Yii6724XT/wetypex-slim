@@ -111,16 +111,16 @@ target_compile_definitions(wetypex PRIVATE
   WETYPE_ACCOUNT_TOOL="${WETYPE_SUPPORT_DIR}/wetypex-account")
 target_compile_options(wetypex PRIVATE -Wall -Wextra)
 
-# Configured CLI and helper scripts
+# Configured Python CLI and internal helper entry scripts
 configure_file(data/wetypex-addon.conf.in wetypex-addon.conf @ONLY)
-configure_file(scripts/wetypex.sh.in wetypex @ONLY)
+configure_file(scripts/wetypex.py.in wetypex @ONLY)
 execute_process(COMMAND chmod 755 "${CMAKE_CURRENT_BINARY_DIR}/wetypex"
   RESULT_VARIABLE chmod_result)
 if(NOT chmod_result EQUAL 0)
   message(FATAL_ERROR "Unable to make wetypex executable")
 endif()
-foreach(script backend account sync syncd hotword)
-  configure_file(scripts/wetypex-${script}.sh.in wetypex-${script} @ONLY)
+foreach(script backend account syncd)
+  configure_file(scripts/wetypex-${script}.py.in wetypex-${script} @ONLY)
   execute_process(COMMAND chmod 755 "${CMAKE_CURRENT_BINARY_DIR}/wetypex-${script}"
     RESULT_VARIABLE chmod_result)
   if(NOT chmod_result EQUAL 0)
@@ -141,18 +141,20 @@ install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/wetypex
 install(PROGRAMS
   ${CMAKE_CURRENT_BINARY_DIR}/wetypex-backend
   ${CMAKE_CURRENT_BINARY_DIR}/wetypex-account
-  ${CMAKE_CURRENT_BINARY_DIR}/wetypex-sync
   ${CMAKE_CURRENT_BINARY_DIR}/wetypex-syncd
-  ${CMAKE_CURRENT_BINARY_DIR}/wetypex-hotword
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wetypex-addon.conf
   DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/addon RENAME wetypex.conf)
 install(FILES data/wetypex-inputmethod.conf
   DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/inputmethod RENAME wetypex.conf)
 install(DIRECTORY data/icons/hicolor/ DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
-install(PROGRAMS scripts/setup_runtime.py tools/prepare_macos_runtime.py
+install(PROGRAMS tools/prepare_macos_runtime.py
   DESTINATION ${CMAKE_INSTALL_DATADIR}/wetypex-slim)
-install(FILES scripts/group_sync.py data/runtime-profiles.json
+install(FILES data/runtime-profiles.json
   DESTINATION ${CMAKE_INSTALL_DATADIR}/wetypex-slim)
+install(DIRECTORY scripts/wetypex_cli
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/wetypex-slim
+  PATTERN "__pycache__" EXCLUDE
+  PATTERN "*.pyc" EXCLUDE)
 install(FILES ${kqueue_SOURCE_DIR}/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/wetypex-slim RENAME libkqueue-LICENSE)
 install(FILES LICENSE NOTICE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/wetypex-slim)

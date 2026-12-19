@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Unified CLI entry point for wetypex-slim."""
+import os
+import sys
+
+os.environ.setdefault("WETYPE_SUPPORT_DIR", "@WETYPE_SUPPORT_DIR@")
+os.environ.setdefault("WETYPE_DATA_DIR", "@WETYPE_DATA_DIR@")
+os.environ.setdefault("WETYPE_SANDBOX", "@WETYPE_SANDBOX@")
+sys.path.insert(0, os.environ["WETYPE_DATA_DIR"])
+
+from wetypex_cli.cli import main
+
+raise SystemExit(main())
