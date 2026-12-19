@@ -148,6 +148,7 @@ void shim_spin_unlock(int32_t *lock);
 int shim_pthread_once(void *token, void (*initializer)());
 void shim_dispatch_once(long *token, void *context,
                         void (*initializer)(void *));
+void shim_dispatch_async_f(void *queue, void *context, void (*work)(void *));
 void *shim_dispatch_semaphore_create(long value);
 long shim_dispatch_semaphore_signal(void *value);
 long shim_dispatch_semaphore_wait(void *value, uint64_t timeout);

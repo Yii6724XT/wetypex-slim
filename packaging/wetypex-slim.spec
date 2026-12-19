@@ -80,6 +80,8 @@ included in this package.
 %changelog
 * Sat Dec 19 2026 WeTypeX maintainers <noreply@localhost> - 3.0.4.702-3
 - Add configurable password input field protection switch
+- Implement dispatch_async_f shim to avoid engine host crash on cloud
+  candidate callbacks
 
 * Sat Dec 19 2026 WeTypeX maintainers <noreply@localhost> - 3.0.4.702-2
 - Prevent support-dir locale.so from shadowing Python stdlib locale

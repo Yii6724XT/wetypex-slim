@@ -64,6 +64,7 @@ void *resolve_darwin_symbol(const std::string &name) {
       {"_bind", (void *)shim_bind},
       {"_close", (void *)shim_close},
       {"_connect", (void *)shim_connect},
+      {"_dispatch_async_f", (void *)shim_dispatch_async_f},
       {"_dispatch_release", (void *)shim_dispatch_release},
       {"_dispatch_semaphore_create", (void *)shim_dispatch_semaphore_create},
       {"_dispatch_semaphore_signal", (void *)shim_dispatch_semaphore_signal},

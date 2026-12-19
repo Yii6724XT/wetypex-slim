@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <pthread.h>
 #include <sched.h>
@@ -74,8 +75,30 @@ int darwin_pthread_result(int result) {
 struct DispatchSemaphore {
   sem_t value;
 };
+struct DispatchJob {
+  void *context;
+  void (*work)(void *);
+};
 pthread_mutex_t dispatch_semaphore_lock = PTHREAD_MUTEX_INITIALIZER;
 std::set<void *> dispatch_semaphores;
+pthread_mutex_t dispatch_async_lock = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t dispatch_async_condition = PTHREAD_COND_INITIALIZER;
+std::deque<DispatchJob> dispatch_async_jobs;
+bool dispatch_async_started = false;
+
+void *dispatch_async_worker(void *) {
+  for (;;) {
+    DispatchJob job{};
+    pthread_mutex_lock(&dispatch_async_lock);
+    while (dispatch_async_jobs.empty())
+      pthread_cond_wait(&dispatch_async_condition, &dispatch_async_lock);
+    job = dispatch_async_jobs.front();
+    dispatch_async_jobs.pop_front();
+    pthread_mutex_unlock(&dispatch_async_lock);
+    job.work(job.context);
+  }
+  return nullptr;
+}
 pthread_mutex_t once_lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t once_condition = PTHREAD_COND_INITIALIZER;
 std::map<void *, int> once_states;
@@ -336,6 +359,32 @@ void shim_dispatch_once(long *token, void *context,
   pthread_cond_broadcast(&once_condition);
   pthread_mutex_unlock(&once_lock);
 }
+void shim_dispatch_async_f(void *queue, void *context,
+                           void (*work)(void *)) {
+  (void)queue;
+  if (!work)
+    return;
+  pthread_mutex_lock(&dispatch_async_lock);
+  if (!dispatch_async_started) {
+    pthread_t thread;
+    pthread_attr_t attribute;
+    pthread_attr_init(&attribute);
+    pthread_attr_setdetachstate(&attribute, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&thread, &attribute, dispatch_async_worker, nullptr) ==
+        0)
+      dispatch_async_started = true;
+    pthread_attr_destroy(&attribute);
+  }
+  if (dispatch_async_started) {
+    dispatch_async_jobs.push_back({context, work});
+    pthread_cond_signal(&dispatch_async_condition);
+    pthread_mutex_unlock(&dispatch_async_lock);
+    return;
+  }
+  pthread_mutex_unlock(&dispatch_async_lock);
+  work(context);
+}
+
 void *shim_dispatch_semaphore_create(long value) {
   auto *semaphore = new DispatchSemaphore;
   if (sem_init(&semaphore->value, 0, std::max(0L, value))) {
