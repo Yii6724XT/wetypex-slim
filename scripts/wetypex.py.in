@@ -3,6 +3,9 @@
 import os
 import sys
 
+_script_dir = os.path.dirname(os.path.abspath(__file__))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.abspath(entry or os.curdir) != _script_dir]
 os.environ.setdefault("WETYPE_SUPPORT_DIR", "@WETYPE_SUPPORT_DIR@")
 os.environ.setdefault("WETYPE_DATA_DIR", "@WETYPE_DATA_DIR@")
 os.environ.setdefault("WETYPE_SANDBOX", "@WETYPE_SANDBOX@")

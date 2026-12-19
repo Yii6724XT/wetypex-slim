@@ -38,10 +38,16 @@ def _sha256_file(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def _verify_url(url: str) -> None:
+def _verify_url(url: str, *, allow_cdn: bool = False) -> None:
     parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
-        raise ValueError(f"不允许的下载域名: {url}")
+    host = parsed.hostname or ""
+    if parsed.scheme == "https" and host in ALLOWED_HOSTS:
+        return
+    if (allow_cdn and parsed.scheme == "https" and
+            host.endswith(".cdntips.net") and
+            any(parsed.path.startswith(f"/{allowed}/") for allowed in ALLOWED_HOSTS)):
+        return
+    raise ValueError(f"不允许的下载域名: {url}")
 
 
 def _download_archive(url: str, expected_sha256: str, destination: pathlib.Path, progress_cb=None) -> None:
@@ -49,12 +55,19 @@ def _download_archive(url: str, expected_sha256: str, destination: pathlib.Path,
     if progress_cb:
         progress_cb(f"正在下载官方安装包: {url}")
     request = urllib.request.Request(url, headers={"User-Agent": "WeTypeX-Setup/1.0"})
+
+    class OfficialRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            _verify_url(newurl, allow_cdn=True)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    opener = urllib.request.build_opener(OfficialRedirect())
     partial = destination.with_suffix(destination.suffix + ".part")
     digest = hashlib.sha256()
     downloaded = 0
     next_report = 32 * 1024 * 1024
-    with urllib.request.urlopen(request, timeout=120) as response, partial.open("wb") as out:
-        _verify_url(response.geturl())
+    with opener.open(request, timeout=120) as response, partial.open("wb") as out:
+        _verify_url(response.geturl(), allow_cdn=True)
         while True:
             chunk = response.read(1024 * 1024)
             if not chunk:
