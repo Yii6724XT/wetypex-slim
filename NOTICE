@@ -4,7 +4,7 @@ WeTypeX 是独立的非官方兼容项目，与腾讯没有隶属、授权或背
 
 “微信”“微信输入法”、相关名称、图形、程序、模型、词典、网络服务与其他素材的权利归腾讯及其关联权利人所有。WeTypeX 名称与带 Tux 的应用图标用于区分本项目和官方产品。
 
-libkqueue 由其上游作者提供并使用上游许可证。打包时会将许可证安装到 `/usr/share/licenses/fcitx5-wetypex/`。
+libkqueue 由其上游作者提供并使用上游许可证。打包时会将许可证安装到 `/usr/share/licenses/wetypex-slim/`。
 
 网络桥接动态链接发行版提供的 libcurl，TLS 使用系统证书存储。
 

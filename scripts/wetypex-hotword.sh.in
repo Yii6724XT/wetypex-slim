@@ -12,7 +12,7 @@ def state_dir():
     if os.environ.get("WETYPE_STATE_DIR"):
         return pathlib.Path(os.environ["WETYPE_STATE_DIR"])
     data = pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local/share")
-    return data / "fcitx5-wetypex/state"
+    return data / "wetypex-slim/state"
 
 
 def call_engine(payload, timeout=15):
@@ -44,9 +44,9 @@ def call_engine(payload, timeout=15):
 def usage():
     print(
         "用法:\n"
-        "  fcitx5-wetypex-hotword list [--json]\n"
-        "  fcitx5-wetypex-hotword set KEY WORDS [ID]\n"
-        "  fcitx5-wetypex-hotword del ID",
+        "  wetypex hotword list [--json]\n"
+        "  wetypex hotword set KEY WORDS [ID]\n"
+        "  wetypex hotword del ID",
         file=sys.stderr,
     )
     raise SystemExit(64)

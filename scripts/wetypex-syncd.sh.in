@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synchronize the Fcitx clipboard through the original WeType service."""
+"""Synchronize the desktop clipboard through the original WeType service."""
 import fcntl
 import base64
 import ctypes
@@ -21,9 +21,9 @@ import urllib.parse
 import urllib.request
 
 data_home = pathlib.Path(os.environ.get("XDG_DATA_HOME", pathlib.Path.home() / ".local/share"))
-state_dir = pathlib.Path(os.environ.get("WETYPE_STATE_DIR", data_home / "fcitx5-wetypex/state"))
-account_tool = os.environ.get("WETYPE_ACCOUNT_TOOL", "@CMAKE_INSTALL_FULL_BINDIR@/fcitx5-wetypex-account")
-clipboard_helper = os.environ.get("WETYPE_CLIPBOARD_HELPER", "@CMAKE_INSTALL_FULL_BINDIR@/fcitx5-wetypex-clipboard-set")
+state_dir = pathlib.Path(os.environ.get("WETYPE_STATE_DIR", data_home / "wetypex-slim/state"))
+account_tool = os.environ.get("WETYPE_ACCOUNT_TOOL", "@WETYPE_SUPPORT_DIR@/wetypex-account")
+clipboard_helper = os.environ.get("WETYPE_CLIPBOARD_HELPER", "@WETYPE_SUPPORT_DIR@/wetypex-clipboard-set")
 state_dir.mkdir(parents=True, exist_ok=True)
 state_dir.chmod(0o700)
 lock = open(state_dir / "syncd.lock", "a+")
@@ -33,7 +33,7 @@ try:
 except BlockingIOError:
     raise SystemExit(0)
 
-sys.path.insert(0, "@CMAKE_INSTALL_FULL_DATADIR@/fcitx5-wetypex")
+sys.path.insert(0, "@WETYPE_DATA_DIR@")
 from group_sync import request_group_sync
 
 def atomic_json(path, value):

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(fcitx5-wetypex VERSION 3.0.3.697 LANGUAGES C CXX)
+project(wetypex-slim VERSION 3.0.3.697 LANGUAGES C CXX)
 if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
@@ -15,7 +15,8 @@ if(NOT WETYPE_ARCHITECTURE MATCHES "^(x86_64|amd64)$")
 endif()
 
 set(WETYPE_SANDBOX bwrap)
-set(WETYPE_SUPPORT_DIR "${CMAKE_INSTALL_FULL_LIBDIR}/fcitx5-wetypex")
+set(WETYPE_SUPPORT_DIR "${CMAKE_INSTALL_FULL_LIBDIR}/wetypex-slim")
+set(WETYPE_DATA_DIR "${CMAKE_INSTALL_FULL_DATADIR}/wetypex-slim")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -55,8 +56,8 @@ if(WETYPE_CURL_PROTOCOLS AND
 endif()
 
 # Cross-device clipboard helper (Qt6::Gui + wayland-client only)
-add_executable(fcitx5-wetypex-clipboard-set src/clipboard/main.cpp)
-target_link_libraries(fcitx5-wetypex-clipboard-set PRIVATE Qt6::Gui PkgConfig::WETYPE_WAYLAND)
+add_executable(wetypex-clipboard-set src/clipboard/main.cpp)
+target_link_libraries(wetypex-clipboard-set PRIVATE Qt6::Gui PkgConfig::WETYPE_WAYLAND)
 
 # Original engine compatibility host (requires libkqueue for _kqueue/_kevent imports)
 add_executable(wetypex-engine-host
@@ -105,16 +106,22 @@ set_target_properties(wetypex PROPERTIES PREFIX "" CXX_STANDARD 20)
 target_link_libraries(wetypex PRIVATE Fcitx5::Core Fcitx5::Config Fcitx5::Utils
   LibIME::Pinyin PkgConfig::JSONC)
 target_compile_definitions(wetypex PRIVATE
-  WETYPE_LAUNCHER="${CMAKE_INSTALL_FULL_BINDIR}/fcitx5-wetypex-backend"
-  WETYPE_SYNCD="${CMAKE_INSTALL_FULL_BINDIR}/fcitx5-wetypex-syncd"
-  WETYPE_ACCOUNT_TOOL="${CMAKE_INSTALL_FULL_BINDIR}/fcitx5-wetypex-account")
+  WETYPE_LAUNCHER="${WETYPE_SUPPORT_DIR}/wetypex-backend"
+  WETYPE_SYNCD="${WETYPE_SUPPORT_DIR}/wetypex-syncd"
+  WETYPE_ACCOUNT_TOOL="${WETYPE_SUPPORT_DIR}/wetypex-account")
 target_compile_options(wetypex PRIVATE -Wall -Wextra)
 
-# Configured helper scripts
+# Configured CLI and helper scripts
 configure_file(data/wetypex-addon.conf.in wetypex-addon.conf @ONLY)
-foreach(script backend account sync syncd setup hotword)
-  configure_file(scripts/fcitx5-wetypex-${script}.sh.in fcitx5-wetypex-${script} @ONLY)
-  execute_process(COMMAND chmod 755 "${CMAKE_CURRENT_BINARY_DIR}/fcitx5-wetypex-${script}"
+configure_file(scripts/wetypex.sh.in wetypex @ONLY)
+execute_process(COMMAND chmod 755 "${CMAKE_CURRENT_BINARY_DIR}/wetypex"
+  RESULT_VARIABLE chmod_result)
+if(NOT chmod_result EQUAL 0)
+  message(FATAL_ERROR "Unable to make wetypex executable")
+endif()
+foreach(script backend account sync syncd hotword)
+  configure_file(scripts/wetypex-${script}.sh.in wetypex-${script} @ONLY)
+  execute_process(COMMAND chmod 755 "${CMAKE_CURRENT_BINARY_DIR}/wetypex-${script}"
     RESULT_VARIABLE chmod_result)
   if(NOT chmod_result EQUAL 0)
     message(FATAL_ERROR "Unable to make ${script} executable")
@@ -122,29 +129,30 @@ foreach(script backend account sync syncd setup hotword)
 endforeach()
 
 install(TARGETS wetypex LIBRARY DESTINATION "${FCITX_INSTALL_ADDONDIR}")
-install(TARGETS wetypex-engine-host RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/fcitx5-wetypex)
-install(TARGETS kqueue LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/fcitx5-wetypex)
+install(TARGETS wetypex-engine-host RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim)
+install(TARGETS kqueue LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wetypex-locale.so
-  DESTINATION ${CMAKE_INSTALL_LIBDIR}/fcitx5-wetypex RENAME locale.so)
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim RENAME locale.so)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wcwss_bridge.so
-  DESTINATION ${CMAKE_INSTALL_LIBDIR}/fcitx5-wetypex)
-install(TARGETS fcitx5-wetypex-clipboard-set RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(PROGRAMS
-  ${CMAKE_CURRENT_BINARY_DIR}/fcitx5-wetypex-backend
-  ${CMAKE_CURRENT_BINARY_DIR}/fcitx5-wetypex-account
-  ${CMAKE_CURRENT_BINARY_DIR}/fcitx5-wetypex-sync
-  ${CMAKE_CURRENT_BINARY_DIR}/fcitx5-wetypex-syncd
-  ${CMAKE_CURRENT_BINARY_DIR}/fcitx5-wetypex-setup
-  ${CMAKE_CURRENT_BINARY_DIR}/fcitx5-wetypex-hotword
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim)
+install(TARGETS wetypex-clipboard-set RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim)
+install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/wetypex
   DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(PROGRAMS
+  ${CMAKE_CURRENT_BINARY_DIR}/wetypex-backend
+  ${CMAKE_CURRENT_BINARY_DIR}/wetypex-account
+  ${CMAKE_CURRENT_BINARY_DIR}/wetypex-sync
+  ${CMAKE_CURRENT_BINARY_DIR}/wetypex-syncd
+  ${CMAKE_CURRENT_BINARY_DIR}/wetypex-hotword
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wetypex-addon.conf
   DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/addon RENAME wetypex.conf)
 install(FILES data/wetypex-inputmethod.conf
   DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/inputmethod RENAME wetypex.conf)
 install(DIRECTORY data/icons/hicolor/ DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
 install(PROGRAMS scripts/setup_runtime.py tools/prepare_macos_runtime.py
-  DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5-wetypex)
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/wetypex-slim)
 install(FILES scripts/group_sync.py data/runtime-profiles.json
-  DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5-wetypex)
-install(FILES ${kqueue_SOURCE_DIR}/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/fcitx5-wetypex RENAME libkqueue-LICENSE)
-install(FILES LICENSE NOTICE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/fcitx5-wetypex)
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/wetypex-slim)
+install(FILES ${kqueue_SOURCE_DIR}/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/wetypex-slim RENAME libkqueue-LICENSE)
+install(FILES LICENSE NOTICE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/wetypex-slim)

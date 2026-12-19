@@ -3,9 +3,9 @@
 ## 快速自检
 
 ```bash
-fcitx5-wetypex-setup --status
-fcitx5-wetypex-setup --check --transport
-fcitx5-wetypex-account network-info
+wetypex setup --status
+wetypex setup --check --transport
+wetypex account network-info
 fcitx5-diagnose | grep -i -E 'wetype|ibus|qt_im|xmodifiers'
 ```
 
@@ -21,9 +21,9 @@ fcitx5-diagnose | grep -i -E 'wetype|ibus|qt_im|xmodifiers'
 
 执行 `fcitx5 -r -d` 后在 `fcitx5-configtool` 中添加 **WeTypeX**。
 
-### 2. `setup --check --transport` 失败
+### 2. `wetypex setup --check --transport` 失败
 
-- **`missing_runtime` 非空**：运行 `fcitx5-wetypex-setup --download --accept-upstream-license` 或 `--archive /path/to/WeType.zip --accept-upstream-license` 重新准备运行时。
+- **`missing_runtime` 非空**：运行 `wetypex setup --download --accept-upstream-license` 或 `--archive /path/to/WeType.zip --accept-upstream-license` 重新准备运行时。
 - **`execution_ready` 为 `false`**：本精简版仅支持 x86-64 原生执行，需要 CPU 支持 AVX 且具备 AES-NI 或 AVX2。
 - **`libcurl bridge lacks WS/WSS support`**：确认系统 `libcurl >= 8.9` 编译时启用了 WS/WSS 协议支持（可用 `curl --version` 检查 `Protocols`）。
 - **`bubblewrap (bwrap) is not installed`**：安装 `bubblewrap` 软件包。
@@ -31,12 +31,12 @@ fcitx5-diagnose | grep -i -E 'wetype|ibus|qt_im|xmodifiers'
 ### 3. 没有云候选
 
 1. 确认 `fcitx5-configtool` 中“单机模式”关闭、“输入时云候选”开启。
-2. 检查 `~/.local/share/fcitx5-wetypex/account/identity.json` 是否存在；未初始化时先执行一次 `fcitx5-wetypex-account group-info` 或完成配对。
-3. 查看网络日志：`~/.local/share/fcitx5-wetypex/account/last-network.log`。
+2. 检查 `~/.local/share/wetypex-slim/account/identity.json` 是否存在；未初始化时先执行一次 `wetypex account group-info` 或完成配对。
+3. 查看网络日志：`~/.local/share/wetypex-slim/account/last-network.log`。
 
-### 4. `fcitx5-wetypex-hotword` 提示无法连接输入核心
+### 4. `wetypex hotword` 提示无法连接输入核心
 
-该工具通过 `~/.local/share/fcitx5-wetypex/state/control.sock` 连接正在运行的后端进程。请确认 Fcitx5 已启动且 `wetypex-engine-host` 进程存活：
+该工具通过 `~/.local/share/wetypex-slim/state/control.sock` 连接正在运行的后端进程。请确认 Fcitx5 已启动且 `wetypex-engine-host` 进程存活：
 
 ```bash
 ps -ef | grep wetypex-engine-host | grep -v grep
@@ -44,9 +44,9 @@ ps -ef | grep wetypex-engine-host | grep -v grep
 
 ### 5. 跨设备剪贴板不工作
 
-1. 确认已完成配对且 `device_clipboard_sync` 已开启（或用 `fcitx5-wetypex-account group-info` 核对 `func_switch` 包含 `0x1`）。
-2. 确认 `fcitx5-wetypex-syncd` 进程正在运行，且 `wl-clipboard` 与 `fcitx5-wetypex-clipboard-set` 已安装。
-3. Wayland 下可单独测试协议探测：`fcitx5-wetypex-clipboard-set --wayland-clipboard-protocols`。
+1. 确认已完成配对且 `device_clipboard_sync` 已开启（或用 `wetypex account group-info` 核对 `func_switch` 包含 `0x1`）。
+2. 确认 `wetypex-syncd` 进程正在运行，且 `wl-clipboard` 与 `/usr/lib64/wetypex-slim/wetypex-clipboard-set` 已安装。
+3. Wayland 下可单独测试协议探测：`/usr/lib64/wetypex-slim/wetypex-clipboard-set --wayland-clipboard-protocols`。
 
 ### 6. GNOME Wayland 下 IBus 冲突
 

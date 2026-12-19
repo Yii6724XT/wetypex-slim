@@ -16,7 +16,7 @@
 | 常规表情与颜文字 | 普通 Emoji、颜文字、符号表情推荐 |
 | 简繁与全半角 | 状态栏图标反馈与快捷键切换 |
 | 默认中文标点 | 组合中按标点直接“首选候选 + 标点”一次上屏 |
-| 本地常用语 | 原版热词词库，通过 `fcitx5-wetypex-hotword` CLI 管理 |
+| 本地常用语 | 原版热词词库，通过 `wetypex hotword` CLI 管理 |
 | 账户配对与跨设备同步 | 官方六位匹配码配对、文字与 COS 加密 PNG 剪贴板双向同步、词库/常用语同步 |
 
 **相比上游原版的精简内容**（原上游基线保留在 `archive` 标签，`main` 分支为精简自用版）：
@@ -26,7 +26,7 @@
 
 ## 编译与安装
 
-目标环境：Linux x86-64（需 CPU 支持 AVX + AES-NI/AVX2）、Fcitx5 `>= 5.1`、`clang++`/`libc++`、Qt6 `Gui`（仅用于跨设备剪贴板助手 `fcitx5-wetypex-clipboard-set`）、`bwrap`、`wl-clipboard`。
+目标环境：Linux x86-64（需 CPU 支持 AVX + AES-NI/AVX2）、Fcitx5 `>= 5.1`、`clang++`/`libc++`、Qt6 `Gui`（仅用于跨设备剪贴板助手 `wetypex-clipboard-set`）、`bwrap`、`wl-clipboard`。
 
 以 Fedora 为例安装依赖：
 
@@ -50,12 +50,12 @@ pkexec cmake --install build
 
 ```bash
 # 1. 下载并准备官方 x86-64 运行时
-fcitx5-wetypex-setup --download --accept-upstream-license
+wetypex setup --download --accept-upstream-license
 # 离线环境可改为：
-# fcitx5-wetypex-setup --archive /path/to/WeType.zip --accept-upstream-license
+# wetypex setup --archive /path/to/WeType.zip --accept-upstream-license
 
 # 2. 校验原版核心与传输桥
-fcitx5-wetypex-setup --check --transport
+wetypex setup --check --transport
 ```
 
 输出 `core_ready: true` 且 `missing_runtime` 为空即准备完成。随后重启 Fcitx5：
@@ -82,32 +82,32 @@ fcitx5 -r -d
 
 ```bash
 # 运行时管理
-fcitx5-wetypex-setup --status
-fcitx5-wetypex-setup --check --transport
+wetypex setup --status
+wetypex setup --check --transport
 
-# 本地常用语（需 Fcitx5 与 WeTypeX 已运行）
-fcitx5-wetypex-hotword list
-fcitx5-wetypex-hotword set <输入码> <常用语内容> [ID]
-fcitx5-wetypex-hotword del <ID>
+# 本地常用语（需输入法后端已运行）
+wetypex hotword list
+wetypex hotword set <输入码> <常用语内容> [ID]
+wetypex hotword del <ID>
 
 # 网络诊断、设备配对与跨设备同步
-fcitx5-wetypex-account network-info
-fcitx5-wetypex-account pairing-code
-fcitx5-wetypex-account pairing-status <6位匹配码>
-fcitx5-wetypex-account confirm-bind <BIND_ID>
-fcitx5-wetypex-account group-info [CURRENT_CLIPBOARD_VERSION]
-fcitx5-wetypex-account set-functions <GROUP_ID> <MASK>
-fcitx5-wetypex-sync
+wetypex account network-info
+wetypex account pairing-code
+wetypex account pairing-status <6位匹配码>
+wetypex account confirm-bind <BIND_ID>
+wetypex account group-info [CURRENT_CLIPBOARD_VERSION]
+wetypex account set-functions <GROUP_ID> <MASK>
+wetypex sync
 ```
 
 ## 数据目录
 
 | 内容 | 默认位置 |
 | --- | --- |
-| 原版运行时 | `~/.local/share/fcitx5-wetypex/runtime` |
-| 账户身份与原版业务状态 | `~/.local/share/fcitx5-wetypex/account` |
-| 用户词库、常用语与同步状态 | `~/.local/share/fcitx5-wetypex/state` |
-| WeTypeX 配置 | `~/.config/fcitx5/wetypex.json` |
+| 原版运行时 | `~/.local/share/wetypex-slim/runtime` |
+| 账户身份与原版业务状态 | `~/.local/share/wetypex-slim/account` |
+| 用户词库、常用语与同步状态 | `~/.local/share/wetypex-slim/state` |
+| WeTypeX 配置 | `~/.config/wetypex-slim/config.json` |
 
 ## 文档
 

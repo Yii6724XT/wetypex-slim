@@ -62,14 +62,14 @@ std::filesystem::path configPath() {
   const char *configHome = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
   return (configHome ? std::filesystem::path(configHome)
                      : std::filesystem::path(home ? home : "") / ".config") /
-         "fcitx5/wetypex.json";
+         "wetypex-slim/config.json";
 }
 
 std::filesystem::path runtimeRoot() {
   const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
   return (data ? std::filesystem::path(data)
                : std::filesystem::path(home ? home : "") / ".local/share") /
-         "fcitx5-wetypex";
+         "wetypex-slim";
 }
 
 std::filesystem::path stateDirectory() {

@@ -1,12 +1,12 @@
 #!/bin/sh
 set -eu
 umask 077
-runtime="${WETYPE_RUNTIME_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5-wetypex/runtime}"
-state="${WETYPE_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5-wetypex/state}"
-account="${WETYPE_ACCOUNT_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5-wetypex/account}"
+runtime="${WETYPE_RUNTIME_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/wetypex-slim/runtime}"
+state="${WETYPE_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/wetypex-slim/state}"
+account="${WETYPE_ACCOUNT_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/wetypex-slim/account}"
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 support="${WETYPE_SUPPORT_DIR:-@WETYPE_SUPPORT_DIR@}"
-test -f "$runtime/manifest.txt" || { echo 'Run fcitx5-wetypex-setup first.' >&2; exit 78; }
+test -f "$runtime/manifest.txt" || { echo "Run 'wetypex setup' first." >&2; exit 78; }
 mkdir -p "$state/user"
 chmod 700 "$state"
 exec 9>"$state/backend.lock"
@@ -17,8 +17,8 @@ rm -f "$state/user/persistent_data/user_dict_clean_up.bin"
 if [ "${WETYPE_DEBUG:-0}" != 1 ]; then exec 2>/dev/null; fi
 
 standalone=0
-if [ -f "$config_home/fcitx5/wetypex.json" ]; then
-  standalone="$(python3 -c 'import json,sys; print(1 if json.load(open(sys.argv[1])).get("standalone",False) else 0)' "$config_home/fcitx5/wetypex.json" 2>/dev/null || printf 0)"
+if [ -f "$config_home/wetypex-slim/config.json" ]; then
+  standalone="$(python3 -c 'import json,sys; print(1 if json.load(open(sys.argv[1])).get("standalone",False) else 0)' "$config_home/wetypex-slim/config.json" 2>/dev/null || printf 0)"
 fi
 
 # The original desktop enables cloud candidates only when networking is

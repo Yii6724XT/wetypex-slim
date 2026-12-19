@@ -1,12 +1,12 @@
 # 配置与命令行参考
 
-精简版不再提供独立图形设置窗口，所有输入法选项统一通过 **`fcitx5-configtool`** 管理，并自动同步保存到 `~/.config/fcitx5/wetypex.json`。
+精简版不再提供独立图形设置窗口，所有输入法选项统一通过 **`fcitx5-configtool`** 管理，并自动同步保存到 `~/.config/wetypex-slim/config.json`。
 
 ## 配置项一览（对应 `fcitx5-configtool`）
 
 ### 输入（`Input`）
 
-| 选项 | `wetypex.json` 键 | 默认值 | 说明 |
+| 选项 | `config.json` 键 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | 智能拼写 | `smart_input` | `true` | 原版邻键/交换/增漏字纠错 |
 | 表情和颜文字推荐 | `emoji_recommend` | `true` | 推荐总开关 |
@@ -21,7 +21,7 @@
 
 ### 外观（`Appearance`）
 
-| 选项 | `wetypex.json` 键 | 默认值 | 说明 |
+| 选项 | `config.json` 键 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | 每页候选数 | `page_size` | `5` | 范围 `3`–`9` |
 | 候选词竖排 | `vertical` | `false` | 横排或竖排候选列表 |
@@ -31,7 +31,7 @@
 
 ### 快捷键（`Shortcuts`）
 
-| 选项 | `wetypex.json` 键 | 默认值 | 说明 |
+| 选项 | `config.json` 键 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | 使用 Shift 切换中英文 | `shift_switch` | `true` | 单独按下并松开 Shift |
 | 使用 Ctrl 切换中英文 | `ctrl_switch` | `false` | 单独按下并松开 Ctrl |
@@ -45,60 +45,60 @@
 
 ### 跨设备（`Devices`）
 
-| 选项 | `wetypex.json` 键 | 默认值 | 功能位 |
+| 选项 | `config.json` 键 | 默认值 | 功能位 |
 | --- | --- | --- | --- |
 | 跨设备复制粘贴 | `device_clipboard_sync` | `false` | `0x1` |
 | 个人词库同步 | `device_dictionary_sync` | `false` | `0x4` |
 | 常用语同步 | `device_phrase_sync` | `false` | `0x2` |
 
-修改这三个开关后，插件会自动调用 `fcitx5-wetypex-account set-functions` 将新掩码写回官方设备组（前提是已完成配对且未开启单机模式）。
+修改这三个开关后，插件会自动调用 `wetypex-account set-functions` 将新掩码写回官方设备组（前提是已完成配对且未开启单机模式）。
 
-## 本地常用语管理（`fcitx5-wetypex-hotword`）
+## 本地常用语管理（`wetypex hotword`）
 
-使用前需确保 Fcitx5 与 WeTypeX 后端正在运行：
+使用前需确保输入法后端正在运行：
 
 ```bash
 # 查看全部常用语（表格或 JSON）
-fcitx5-wetypex-hotword list
-fcitx5-wetypex-hotword list --json
+wetypex hotword list
+wetypex hotword list --json
 
 # 新增常用语
-fcitx5-wetypex-hotword set wxid "my_wechat_id"
+wetypex hotword set wxid "my_wechat_id"
 
 # 修改已有常用语（传入 list 输出的 ID）
-fcitx5-wetypex-hotword set wxid "new_wechat_id" 1797665696276
+wetypex hotword set wxid "new_wechat_id" 1797665696276
 
 # 删除指定 ID 的常用语
-fcitx5-wetypex-hotword del 1797665696276
+wetypex hotword del 1797665696276
 ```
 
-## 设备配对与同步 CLI（`fcitx5-wetypex-account`）
+## 设备配对与同步 CLI（`wetypex account` / `wetypex sync`）
 
 1. 生成 6 位匹配码并在手机微信输入法中输入：
 
    ```bash
-   fcitx5-wetypex-account pairing-code
+   wetypex account pairing-code
    ```
 
 2. 轮询配对状态，拿到 `bind_id` 后确认绑定：
 
    ```bash
-   fcitx5-wetypex-account pairing-status <6位匹配码>
-   fcitx5-wetypex-account confirm-bind <BIND_ID>
+   wetypex account pairing-status <6位匹配码>
+   wetypex account confirm-bind <BIND_ID>
    ```
 
 3. 查看设备组与手动触发同步：
 
    ```bash
-   fcitx5-wetypex-account group-info
-   fcitx5-wetypex-sync
+   wetypex account group-info
+   wetypex sync
    ```
 
 4. 其他诊断/管理子命令：
 
    ```bash
-   fcitx5-wetypex-account network-info
-   fcitx5-wetypex-account set-functions <GROUP_ID> <MASK>
-   fcitx5-wetypex-account send-clipboard <GROUP_ID> <TEXT>
-   fcitx5-wetypex-account unbind <UIN>
+   wetypex account network-info
+   wetypex account set-functions <GROUP_ID> <MASK>
+   wetypex account send-clipboard <GROUP_ID> <TEXT>
+   wetypex account unbind <UIN>
    ```

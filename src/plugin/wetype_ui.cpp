@@ -202,10 +202,10 @@ std::string WeType::subMode(const InputMethodEntry &, InputContext &ic) {
 std::string WeType::subModeIconImpl(const InputMethodEntry &,
                                     InputContext &ic) {
   const auto *s = state(&ic);
-  return s->english ? (s->capsLock ? "fcitx5-wetypex-en-caps"
-                                   : "fcitx5-wetypex-en")
-                    : s->traditional ? "fcitx5-wetypex-traditional"
-                                     : "fcitx5-wetypex-zh";
+  return s->english ? (s->capsLock ? "wetypex-slim-en-caps"
+                                   : "wetypex-slim-en")
+                    : s->traditional ? "wetypex-slim-traditional"
+                                     : "wetypex-slim-zh";
 }
 
 std::string WeType::subModeLabelImpl(const InputMethodEntry &,

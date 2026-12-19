@@ -32,7 +32,7 @@ def load_profile():
 
 def data_root():
     base = os.environ.get("XDG_DATA_HOME") or str(pathlib.Path.home() / ".local/share")
-    return pathlib.Path(base) / "fcitx5-wetypex"
+    return pathlib.Path(base) / "wetypex-slim"
 
 
 def runtime_dir():
@@ -247,7 +247,7 @@ def probe_core(command, timeout=25):
 
 
 def validate_runtime(target, check_transport=False):
-    support = pathlib.Path(os.environ.get("WETYPE_SUPPORT_DIR", "/usr/lib64/fcitx5-wetypex"))
+    support = pathlib.Path(os.environ.get("WETYPE_SUPPORT_DIR", "/usr/lib64/wetypex-slim"))
     host = support / "wetypex-engine-host"
     for name in ("wetypex-engine-host", "locale.so", "libkqueue.so", "wcwss_bridge.so"):
         if not (support / name).is_file():
@@ -288,8 +288,8 @@ def validate_runtime(target, check_transport=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="WeTypeX single-runtime setup (3.0.3.697 x86_64)")
-    parser.add_argument("--download", action="store_true", help="download official 3.0.3.697 ZIP")
+    parser = argparse.ArgumentParser(prog="wetypex setup", description="WeTypeX runtime setup (x86_64)")
+    parser.add_argument("--download", action="store_true", help="download official macOS x86_64 ZIP")
     parser.add_argument("--accept-upstream-license", action="store_true")
     parser.add_argument("--archive", help="prepare runtime from a local official ZIP")
     parser.add_argument("--check", action="store_true", help="validate prepared runtime with original core")
