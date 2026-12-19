@@ -1,5 +1,4 @@
 #pragma once
 
-void network_login_service(bool exit_after = true, bool emit_result = true,
-                           bool wait_for_transport = true);
+void network_login_service();
 void business_service();

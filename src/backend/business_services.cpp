@@ -7,7 +7,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <dlfcn.h>
 #include <mutex>
 #include <string>
 #include <sys/stat.h>
@@ -150,8 +149,7 @@ int execute_business_task(uint32_t subcommand,
 
 } // namespace
 
-void network_login_service(bool exit_after, bool emit_result,
-                           bool wait_for_transport) {
+void network_login_service() {
   const char *uin = getenv("WETYPE_CORE_UIN");
   if (uin && *uin) {
     const size_t uinLength = strlen(uin);
@@ -185,32 +183,6 @@ void network_login_service(bool exit_after, bool emit_result,
   login.info.device_code_len = length;
   login.info.log_level = 2;
   ((void (*)(CapiNetworkLoginArgument))syms.at("_wxime_network_login"))(login);
-  auto stateFn = ((int (*)())dlsym(RTLD_DEFAULT, "wcwss_bridge_state"));
-  auto errorFn = ((int (*)())dlsym(RTLD_DEFAULT, "wcwss_bridge_error"));
-  unsigned waits =
-      wait_for_transport ? (getenv("WETYPE_NETWORK_LIVE") ? 120 : 3) : 0;
-  while (waits-- && !stateFn())
-    usleep(100000);
-  if (wait_for_transport && getenv("WETYPE_NETWORK_LIVE") && stateFn() == 1)
-    usleep(2000000);
-  auto calls = ((unsigned (*)())dlsym(RTLD_DEFAULT, "wcwss_bridge_calls"))();
-  auto sends = ((unsigned (*)())dlsym(RTLD_DEFAULT, "wcwss_bridge_sends"))();
-  auto receives =
-      ((unsigned (*)())dlsym(RTLD_DEFAULT, "wcwss_bridge_receives"))();
-  if (emit_result) {
-    fprintf(stdout,
-            "{\"network_login_returned\":true,\"device_code_bytes\":%zu,"
-            "\"bridge_calls\":%u,\"transport_state\":%d,"
-            "\"transport_error\":%d,\"sends\":%u,\"receives\":%u,"
-            "\"server_contacted\":%s}\n",
-            length, calls, stateFn(), errorFn(), sends, receives,
-            getenv("WETYPE_NETWORK_LIVE") ? "true" : "false");
-    fflush(stdout);
-  }
-  if (!exit_after)
-    return;
-  ((void (*)())syms.at("_wxime_network_logout"))();
-  _exit(length ? 0 : 1);
 }
 
 void business_service() {

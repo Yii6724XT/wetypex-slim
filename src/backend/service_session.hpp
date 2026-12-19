@@ -51,7 +51,6 @@ struct ServiceSession {
   uint64_t sequence = 0, epoch = 0, update = 0, sentUpdate = 0;
   ServiceTransport *transport = nullptr;
   const std::thread::id serviceThread = std::this_thread::get_id();
-  bool predicting = false;
   std::string preedit, selected;
   size_t cursor = 0;
   std::string pendingRaw, displayPreedit;
@@ -59,8 +58,6 @@ struct ServiceSession {
   size_t displayCursor = 0;
   std::vector<size_t> cursorStops;
   unsigned pending = 0;
-  bool preserveCommitSpacing = false;
-  bool extendedCandidates = false;
   std::mutex mutex;
   std::vector<ServiceCandidate> candidates;
   struct PublishedCandidates {
@@ -81,5 +78,4 @@ void service_listener(uint64_t, int32_t *types, void **payloads, uint32_t count,
                       void *opaque);
 void service_drop_last(ServiceSession &s, bool selectedPinyin);
 bool service_select(ServiceSession &s, unsigned rank, int64_t expected = -1);
-void service_snapshot(ServiceSession &s, json_object *response,
-                      size_t candidateOffset = 0);
+void service_snapshot(ServiceSession &s, json_object *response);

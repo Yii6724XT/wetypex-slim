@@ -159,8 +159,6 @@ int main(int argc, char **argv) {
     fprintf(stderr, "usage: host PREPARED_DIR MODE\n");
     return 2;
   }
-  if (!strcmp(argv[2], "cpu-check"))
-    return original_cpu_supported() ? 0 : 78;
   if (const char *workspace = getenv("WETYPE_WORKSPACE")) {
     std::error_code error;
     const auto path = std::filesystem::canonical(workspace, error);
@@ -247,7 +245,7 @@ int main(int argc, char **argv) {
 
   initialize_wxime();
   if (mode == "serve" && getenv("WETYPE_NETWORK_LIVE"))
-    network_login_service(false, false, false);
+    network_login_service();
   if (!load_dictionaries(dir))
     _exit(88);
   if (mode == "validate") {

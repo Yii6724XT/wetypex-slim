@@ -157,8 +157,6 @@ void handle_session_operation(ServiceSession &s, std::string op,
     std::lock_guard<std::mutex> lock(s.mutex);
     s.published.clear();
   }
-  std::string cursorCommit;
-  int64_t cursorCommitPosition = -1;
   if (op == "reconfigure") {
     if (!restoreSelected.empty()) {
       std::lock_guard<std::mutex> lock(s.mutex);
@@ -175,18 +173,6 @@ void handle_session_operation(ServiceSession &s, std::string op,
     if (s.cursor != s.preedit.size())
       ((void (*)(uint64_t, uint32_t))syms.at("_wxime_reset_internal_cursor"))(
           s.engine, uint32_t(s.preedit.size() - s.cursor));
-  } else if (op == "predict") {
-    auto before = wire::str(request, "before");
-    if (before.size() > 4096 || s.pending) {
-      wire::put(response, "error", std::string("invalid prediction context"));
-    } else {
-      using Surround =
-          void (*)(uint64_t, const char *, uint32_t, const char *, uint32_t,
-                   const char *, uint32_t, int);
-      ((Surround)syms.at("_wxime_set_text_around_cursor"))(
-          s.engine, before.data(), before.size(), "", 0, "", 0, 0);
-      ((void (*)(uint64_t))syms.at("_wxime_get_most_likely_sequel"))(s.engine);
-    }
   } else if (op == "key") {
     auto key = wire::str(request, "key");
     if (key.size() != 1 || (unsigned char)key[0] < 32 ||
@@ -214,9 +200,6 @@ void handle_session_operation(ServiceSession &s, std::string op,
     auto mapped = wire::str(request, "mapped");
     if (mapped.size() > 32 || mapped.find('\0') != std::string::npos)
       _exit(90);
-    auto pairCursor = wire::number(request, "pair_cursor", -1);
-    if (pairCursor < -1 || pairCursor > 32)
-      _exit(90);
     if (!s.preedit.empty() || !s.selected.empty())
       service_select(s, 0);
     if (!s.preedit.empty() || !s.selected.empty()) {
@@ -226,19 +209,14 @@ void handle_session_operation(ServiceSession &s, std::string op,
       s.commits.push_back(raw);
       clear_service_composition(s);
     }
-    if (pairCursor >= 0 && !mapped.empty()) {
-      cursorCommit = mapped;
-      cursorCommitPosition = pairCursor;
-    } else {
-      std::lock_guard<std::mutex> lock(s.mutex);
-      s.commits.push_back(
-          !mapped.empty()
-              ? mapped
-              : (it != map.end() &&
-                         wire::number(request, "chinese_punctuation", 1)
-                     ? it->second
-                     : key));
-    }
+    std::lock_guard<std::mutex> lock(s.mutex);
+    s.commits.push_back(
+        !mapped.empty()
+            ? mapped
+            : (it != map.end() &&
+                       wire::number(request, "chinese_punctuation", 1)
+                   ? it->second
+                   : key));
   } else if (op == "backspace") {
     const bool selectedPinyin = !s.selected.empty();
     s.cursor = std::min(s.cursor, s.preedit.size());
@@ -279,7 +257,6 @@ void handle_session_operation(ServiceSession &s, std::string op,
     auto raw = s.selected + s.preedit;
     ((void (*)(uint64_t))syms.at("_wxime_reset_session"))(s.engine);
     std::lock_guard<std::mutex> lock(s.mutex);
-    s.preserveCommitSpacing = false;
     clear_service_composition(s);
     if (op == "raw" && !raw.empty())
       s.commits.push_back(raw);
@@ -288,16 +265,7 @@ void handle_session_operation(ServiceSession &s, std::string op,
   }
 
   std::lock_guard<std::mutex> lock(s.mutex);
-  const auto offset =
-      op == "poll" &&
-              wire::number(request, "revision", -1) == int64_t(s.revision)
-          ? std::max<int64_t>(0, wire::number(request, "index"))
-          : 0;
-  service_snapshot(s, response, size_t(offset));
-  if (!cursorCommit.empty()) {
-    wire::put(response, "cursor_commit", cursorCommit);
-    wire::put(response, "cursor_commit_position", cursorCommitPosition);
-  }
+  service_snapshot(s, response);
 }
 
 } // namespace
@@ -381,12 +349,6 @@ void service_loop() {
       auto &s = *sessions.at(client);
       s.sequence = seq;
       s.epoch = epoch;
-      s.predicting = op == "predict";
-      {
-        std::lock_guard<std::mutex> lock(s.mutex);
-        s.extendedCandidates =
-            wire::number(request.get(), "extended_candidates", 0);
-      }
       handle_session_operation(s, op, request.get(), response.get(),
                                restoreInput, restoreSelected, restoreCursor);
     }

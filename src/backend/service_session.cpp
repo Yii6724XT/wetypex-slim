@@ -12,9 +12,7 @@ namespace {
 
 GroupSyncInfo current_group_sync{true, false, {}, 0, 0, 0, 0};
 
-constexpr size_t kLegacyCandidateLimit = 50;
-constexpr size_t kExtendedCandidateLimit = 512;
-constexpr size_t kExtendedCandidateBytes = 1024 * 1024;
+constexpr size_t kCandidateLimit = 50;
 
 void publish_service_candidates(ServiceSession &s) {
   // A page fetch reads the same immutable revision. Reuse its IDs instead
@@ -46,18 +44,12 @@ void append_utf8_stops(std::vector<size_t> &stops, const std::string &text,
 }
 
 void read_service_candidates(void *iterator,
-                             std::vector<ServiceCandidate> &output,
-                             bool extendedCandidates) {
+                             std::vector<ServiceCandidate> &output) {
   static const auto next = reinterpret_cast<bool (*)(void *, void *)>(
       syms.at("_wxime_candidate_next"));
   output.clear();
-  const auto limit =
-      extendedCandidates ? kExtendedCandidateLimit : kLegacyCandidateLimit;
-  size_t bytes = 0;
-  auto hasRoom = [&](size_t size) {
-    return !extendedCandidates || size <= kExtendedCandidateBytes - bytes;
-  };
-  for (size_t rank = 0; iterator && rank < limit && output.size() < limit;
+  for (size_t rank = 0;
+       iterator && rank < kCandidateLimit && output.size() < kCandidateLimit;
        ++rank) {
     alignas(16) unsigned char c[512]{};
     if (!next(iterator, c))
@@ -73,8 +65,6 @@ void read_service_candidates(void *iterator,
       _exit(89);
     ServiceCandidate candidate;
     candidate.text.assign(text, len);
-    if (extendedCandidates && candidate.text.empty())
-      continue;
     candidate.engineText = candidate.text;
     memcpy(&candidate.cover, c + 0x64, 4);
     // Cloud candidates carry a fixed marker pair in the engine's candidate
@@ -86,9 +76,6 @@ void read_service_candidates(void *iterator,
     candidate.cloud = marker == 0xfffd && origin == 11000;
     if (id && n)
       candidate.id.assign(id, id + n);
-    const auto candidateBytes = candidate.text.size() +
-                                candidate.engineText.size() +
-                                candidate.id.size();
     // Calendar candidates carry their display formats as linked C API info
     // nodes, not in the base word (which remains "日期" or "时间").
     // NewAndCopyCandidateInfoToCStruct: type +0, next +8; TimeFormat (9)
@@ -102,22 +89,17 @@ void read_service_candidates(void *iterator,
       uint32_t type = 0, length = 0;
       const char *value = nullptr;
       memcpy(&type, node, sizeof(type));
-      if (type == 9 && output.size() < limit - 1) {
+      if (type == 9 && output.size() < kCandidateLimit - 1) {
         memcpy(&value, node + 16, sizeof(value));
         memcpy(&length, node + 24, sizeof(length));
         if (length > 65536 || (!value && length))
           _exit(89);
         if (length) {
-          const auto formatBytes = size_t(length) * 2 + candidate.id.size();
-          if (!hasRoom(formatBytes))
-            break;
           auto formatted = candidate;
           formatted.calendarFormat = true;
           formatted.text.assign(value, length);
           formatted.engineText = formatted.text;
           output.push_back(std::move(formatted));
-          if (extendedCandidates)
-            bytes += formatBytes;
           expanded = true;
         }
       }
@@ -126,11 +108,7 @@ void read_service_candidates(void *iterator,
     if (expanded) {
       std::rotate(output.begin(), output.begin() + formatBegin, output.end());
     } else {
-      if (!hasRoom(candidateBytes))
-        break;
       output.push_back(std::move(candidate));
-      if (extendedCandidates)
-        bytes += candidateBytes;
     }
   }
   const auto word = std::find_if(
@@ -164,7 +142,7 @@ bool receive_candidates(ServiceSession &s, const void *payload,
     return false;
   if (!cloudResult)
     s.nativeCandidateVersion = version;
-  read_service_candidates(iterator.get(), s.candidates, s.extendedCandidates);
+  read_service_candidates(iterator.get(), s.candidates);
   ++s.revision;
   return true;
 }
@@ -346,7 +324,6 @@ bool service_select(ServiceSession &s, unsigned rank, int64_t expected) {
     if (rank >= candidates->size())
       return false;
     c = (*candidates)[rank];
-    s.preserveCommitSpacing = c.calendarFormat;
     s.published.clear();
   }
   using Fn = void (*)(uint64_t, const char *, uint32_t, const void *, uint32_t,
@@ -372,15 +349,14 @@ bool service_select(ServiceSession &s, unsigned rank, int64_t expected) {
   return true;
 }
 
-void service_snapshot(ServiceSession &s, json_object *response,
-                      size_t candidateOffset) {
+void service_snapshot(ServiceSession &s, json_object *response) {
   if (!s.pending) {
     s.preedit.clear();
     s.selected.clear();
     s.cursor = 0;
     clear_pending_input(s);
   }
-  if (s.preedit.empty() && s.selected.empty() && !s.predicting)
+  if (s.preedit.empty() && s.selected.empty())
     clear_service_candidates(s);
   publish_service_candidates(s);
   wire::put(response, "revision", int64_t(s.revision));
@@ -395,32 +371,18 @@ void service_snapshot(ServiceSession &s, json_object *response,
       json_object_array_add(stops, json_object_new_int64(stop));
     json_object_object_add(response, "cursor_stops", stops);
   }
-  candidateOffset = s.extendedCandidates
-                        ? std::min(candidateOffset, s.candidates.size())
-                        : 0;
   auto *array = json_object_new_array();
   auto *cloud = json_object_new_array();
-  size_t next = candidateOffset;
-  size_t bytes = 0;
-  while (next < s.candidates.size() &&
-         next - candidateOffset < kLegacyCandidateLimit) {
-    const auto &candidate = s.candidates[next];
-    if (s.extendedCandidates && next != candidateOffset &&
-        bytes + candidate.text.size() > 65536)
-      break;
-    bytes += candidate.text.size();
+  const auto count = std::min(s.candidates.size(), kCandidateLimit);
+  for (size_t i = 0; i < count; ++i) {
+    const auto &candidate = s.candidates[i];
     json_object_array_add(
         array, json_object_new_string_len(candidate.text.data(),
                                           candidate.text.size()));
     json_object_array_add(cloud, json_object_new_boolean(candidate.cloud));
-    ++next;
   }
   json_object_object_add(response, "candidates", array);
   json_object_object_add(response, "cloud", cloud);
-  if (s.extendedCandidates) {
-    wire::put(response, "candidate_offset", int64_t(candidateOffset));
-    wire::put(response, "candidate_total", int64_t(s.candidates.size()));
-  }
   array = json_object_new_array();
   // A native operation may emit a selected word and its punctuation
   // separately. They form one insertion for Wayland clients.
@@ -432,10 +394,6 @@ void service_snapshot(ServiceSession &s, json_object *response,
         array, json_object_new_string_len(committedText.data(),
                                           committedText.size()));
   json_object_object_add(response, "commits", array);
-  if (!s.commits.empty()) {
-    wire::boolean(response, "preserve_spacing", s.preserveCommitSpacing);
-    s.preserveCommitSpacing = false;
-  }
   wire::put(response, "update_id", int64_t(s.update));
   s.sentUpdate = s.update;
   s.commits.clear();
