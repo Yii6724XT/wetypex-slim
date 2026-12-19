@@ -45,13 +45,13 @@ if(NOT kqueue_POPULATED)
   add_subdirectory(${kqueue_SOURCE_DIR} ${kqueue_BINARY_DIR} EXCLUDE_FROM_ALL)
 endif()
 
-option(WETYPE_BUNDLED_CURL "Embed pinned WebSocket-capable libcurl in the transport bridge" ON)
-if(WETYPE_BUNDLED_CURL)
-  include(cmake/BundledCurl.cmake)
-else()
-  pkg_check_modules(CURL REQUIRED libcurl>=8.9)
-  set(WETYPE_CURL_COMPILE_FLAGS ${CURL_CFLAGS})
-  set(WETYPE_CURL_LINK_FLAGS ${CURL_LDFLAGS} -lcurl)
+pkg_check_modules(CURL REQUIRED libcurl>=8.9)
+pkg_get_variable(WETYPE_CURL_PROTOCOLS libcurl supported_protocols)
+string(TOUPPER "${WETYPE_CURL_PROTOCOLS}" WETYPE_CURL_PROTOCOLS)
+string(REPLACE " " ";" WETYPE_CURL_PROTOCOLS "${WETYPE_CURL_PROTOCOLS}")
+if(WETYPE_CURL_PROTOCOLS AND
+   (NOT "WS" IN_LIST WETYPE_CURL_PROTOCOLS OR NOT "WSS" IN_LIST WETYPE_CURL_PROTOCOLS))
+  message(FATAL_ERROR "System libcurl must support WS and WSS")
 endif()
 
 # Cross-device clipboard helper (Qt6::Gui + wayland-client only)
@@ -74,14 +74,11 @@ add_custom_target(wetypex-locale ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/wetypex
 
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/wcwss_bridge.so
   COMMAND ${WETYPE_CLANGXX} -std=c++17 -stdlib=libc++ -shared -fPIC -O2
-  ${WETYPE_CURL_COMPILE_FLAGS} ${CMAKE_CURRENT_SOURCE_DIR}/src/backend/wcwss_bridge.cpp
-  ${WETYPE_CURL_LINK_FLAGS} -pthread -Wl,-z,relro,-z,now,-z,defs
+  ${CURL_CFLAGS} ${CMAKE_CURRENT_SOURCE_DIR}/src/backend/wcwss_bridge.cpp
+  ${CURL_LDFLAGS} -lcurl -pthread -Wl,-z,relro,-z,now,-z,defs
   -o ${CMAKE_CURRENT_BINARY_DIR}/wcwss_bridge.so
-  DEPENDS src/backend/wcwss_bridge.cpp ${WETYPE_CURL_LIBRARY} VERBATIM COMMAND_EXPAND_LISTS)
+  DEPENDS src/backend/wcwss_bridge.cpp VERBATIM COMMAND_EXPAND_LISTS)
 add_custom_target(wetypex-wcwss-bridge ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/wcwss_bridge.so)
-if(WETYPE_BUNDLED_CURL)
-  add_dependencies(wetypex-wcwss-bridge wetypex-curl)
-endif()
 
 # Fcitx5 input method plugin (C++20 for Fcitx5 >= 5.1)
 add_library(wetypex MODULE src/plugin/wetype.cpp)

@@ -107,7 +107,7 @@ void run(const std::shared_ptr<Connection> &connection) {
   if (curlInitializationResult != CURLE_OK || !supportsProtocol("ws") ||
       !supportsProtocol("wss")) {
     onOpen(connection, false, CURLE_UNSUPPORTED_PROTOCOL,
-           "libcurl lacks WS/WSS support; use the bundled transport");
+           "libcurl lacks WS/WSS support");
     erase(connection);
     return;
   }
@@ -365,11 +365,7 @@ extern "C" const char *wcwss_bridge_curl_version() {
   return curl_version_info(CURLVERSION_NOW)->version;
 }
 extern "C" const char *wcwss_bridge_curl_provider() {
-#ifdef WETYPE_BUNDLED_CURL
-  return "bundled-static";
-#else
   return "system";
-#endif
 }
 extern "C" unsigned wcwss_bridge_capabilities() {
   initializeCurl();

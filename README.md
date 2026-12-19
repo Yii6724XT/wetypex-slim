@@ -32,11 +32,11 @@
 
 ```bash
 pkexec dnf install -y gcc gcc-c++ make cmake clang \
-  fcitx5-devel libime-devel json-c-devel openssl-devel \
+  fcitx5-devel libime-devel json-c-devel libcurl-devel \
   libcxx-devel qt6-qtbase-devel wayland-devel
 ```
 
-配置、编译与安装（默认静态编译内置 WebSocket-capable `libcurl`，也可传 `-DWETYPE_BUNDLED_CURL=OFF` 使用系统 `libcurl >= 8.9`）：
+配置、编译与安装（直接链接系统支持 WS/WSS 的 `libcurl >= 8.9`）：
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
@@ -115,4 +115,4 @@ fcitx5-wetypex-sync
 
 ## 许可
 
-WeTypeX 自有适配代码使用 [MIT License](LICENSE)。`libkqueue` 与 `libcurl` 等第三方组件保留各自的上游许可。微信输入法原版程序、词典、服务和商标归各自权利人所有；详见 [NOTICE](NOTICE)。
+WeTypeX 自有适配代码使用 [MIT License](LICENSE)。`libkqueue` 保留其上游许可，网络传输使用系统 `libcurl`。微信输入法原版程序、词典、服务和商标归各自权利人所有；详见 [NOTICE](NOTICE)。

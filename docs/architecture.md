@@ -12,7 +12,7 @@ WeTypeX 在原生 Linux x86-64 进程中加载微信输入法 macOS 版的 C/C++
 | `wetypex-engine-host` | `/usr/lib64/fcitx5-wetypex/` | Mach-O 加载器与 Darwin ABI 兼容宿主（线程、文件、时间、locale、CoreFoundation、libc++ 异常 ABI） |
 | `libkqueue.so` | `/usr/lib64/fcitx5-wetypex/` | 为原版映像导出的 `_kqueue` / `_kevent` 提供 Linux 实现 |
 | `locale.so` | `/usr/lib64/fcitx5-wetypex/` | 使用 `clang++ -stdlib=libc++` 构建的区域设置桥 |
-| `wcwss_bridge.so` | `/usr/lib64/fcitx5-wetypex/` | 将原版网络调用桥接到 Linux TLS/WebSocket（默认静态链接内置 `libcurl`） |
+| `wcwss_bridge.so` | `/usr/lib64/fcitx5-wetypex/` | 将原版网络调用桥接到 Linux TLS/WebSocket（动态链接系统 `libcurl >= 8.9`） |
 | `fcitx5-wetypex-clipboard-set` | `/usr/bin/` | 跨设备剪贴板读写与 Wayland data-control 协议探测（仅依赖 `Qt6::Gui` 与 `wayland-client`） |
 
 ### 辅助脚本
