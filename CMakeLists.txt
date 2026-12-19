@@ -148,6 +148,19 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wetypex-addon.conf
 install(FILES data/wetypex-inputmethod.conf
   DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/inputmethod RENAME wetypex.conf)
 install(DIRECTORY data/icons/hicolor/ DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
+install(CODE "
+  if(NOT DEFINED ENV{DESTDIR} OR \"\$ENV{DESTDIR}\" STREQUAL \"\")
+    find_program(_WETYPE_GTK_ICON_CACHE NAMES gtk-update-icon-cache gtk4-update-icon-cache)
+    if(_WETYPE_GTK_ICON_CACHE AND EXISTS \"${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor\")
+      execute_process(
+        COMMAND \"\${_WETYPE_GTK_ICON_CACHE}\" -q -t -f \"${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor\"
+        RESULT_VARIABLE _icon_cache_res)
+      if(NOT _icon_cache_res EQUAL 0)
+        message(WARNING \"Failed to update icon cache for ${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor\")
+      endif()
+    endif()
+  endif()
+")
 install(PROGRAMS tools/prepare_macos_runtime.py
   DESTINATION ${CMAKE_INSTALL_DATADIR}/wetypex-slim)
 install(FILES data/runtime-profiles.json
