@@ -92,7 +92,12 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/wcwss_bridge.so
 add_custom_target(wetypex-wcwss-bridge ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/wcwss_bridge.so)
 
 # Fcitx5 input method plugin (C++20 for Fcitx5 >= 5.1)
-add_library(wetypex MODULE src/plugin/wetype.cpp)
+add_library(wetypex MODULE
+  src/plugin/text_helpers.cpp
+  src/plugin/settings_store.cpp
+  src/plugin/wetype_backend.cpp
+  src/plugin/wetype_ui.cpp
+  src/plugin/wetype_input.cpp)
 set_target_properties(wetypex PROPERTIES PREFIX "" CXX_STANDARD 20)
 target_link_libraries(wetypex PRIVATE Fcitx5::Core Fcitx5::Config Fcitx5::Utils
   LibIME::Pinyin PkgConfig::JSONC)
