@@ -21,6 +21,7 @@
 #include <fcitx/event.h>
 #include <fcitx/globalconfig.h>
 #include <fcitx/inputcontext.h>
+#include <fcitx/inputcontextmanager.h>
 #include <fcitx/inputcontextproperty.h>
 #include <fcitx/inputmethodengine.h>
 #include <fcitx/inputmethodentry.h>
@@ -1233,6 +1234,8 @@ public:
           return new State(++nextId_, ic);
         }) {
     reloadSettings();
+    instance_->inputContextManager().registerProperty("wetypexState",
+                                                      &factory_);
     xkbStateConnection_ = instance_->connect<Instance::XkbStateMaskChanged>(
         [this](const std::string &display, const auto &, const auto &mask) {
           auto *ic = instance_->lastFocusedInputContext();
