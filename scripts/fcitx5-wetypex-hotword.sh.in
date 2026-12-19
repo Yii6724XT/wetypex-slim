@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Manage WeTypeX local common phrases (hotwords) via control.sock."""
+import json
+import os
+import pathlib
+import socket
+import sys
+import time
+
+
+def state_dir():
+    if os.environ.get("WETYPE_STATE_DIR"):
+        return pathlib.Path(os.environ["WETYPE_STATE_DIR"])
+    data = pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local/share")
+    return data / "fcitx5-wetypex/state"
+
+
+def call_engine(payload, timeout=15):
+    request = {"session": 1, "seq": time.time_ns(), "epoch": 1, **payload}
+    directory = os.open(state_dir(), os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(timeout)
+            client.connect(f"/proc/self/fd/{directory}/control.sock")
+            client.sendall(json.dumps(request, ensure_ascii=False).encode() + b"\n")
+            reply = bytearray()
+            while b"\n" not in reply:
+                chunk = client.recv(65536)
+                if not chunk:
+                    raise RuntimeError("输入核心意外关闭了连接")
+                if len(reply) + len(chunk) > 4 * 1024 * 1024:
+                    raise RuntimeError("输入核心响应超出大小限制")
+                reply.extend(chunk)
+    except OSError as error:
+        raise RuntimeError("无法连接输入核心，请先启用 WeTypeX 输入法并确保后端运行") from error
+    finally:
+        os.close(directory)
+    response = json.loads(reply.split(b"\n", 1)[0])
+    if response.get("error"):
+        raise RuntimeError(str(response["error"]))
+    return response
+
+
+def usage():
+    print(
+        "用法:\n"
+        "  fcitx5-wetypex-hotword list [--json]\n"
+        "  fcitx5-wetypex-hotword set KEY WORDS [ID]\n"
+        "  fcitx5-wetypex-hotword del ID",
+        file=sys.stderr,
+    )
+    raise SystemExit(64)
+
+
+def main():
+    args = sys.argv[1:]
+    if not args:
+        usage()
+    cmd = args[0]
+    if cmd == "list":
+        if args[1:] not in ([], ["--json"]):
+            usage()
+        words = call_engine({"op": "hotword_list"}).get("hotwords", [])
+        if args[1:] == ["--json"]:
+            print(json.dumps(words, ensure_ascii=False, indent=2))
+        else:
+            if not words:
+                print("（暂无常用语）")
+            for item in words:
+                print(f"{item.get('id', '')}\t{item.get('key', '')}\t{item.get('words', '')}")
+    elif cmd == "set":
+        if len(args) not in (3, 4):
+            usage()
+        payload = {"op": "hotword_set", "key": args[1], "words": args[2]}
+        if len(args) == 4:
+            payload["id"] = args[3]
+        words = call_engine(payload).get("hotwords", [])
+        print(json.dumps({"ok": True, "count": len(words)}, ensure_ascii=False))
+    elif cmd == "del":
+        if len(args) != 2 or not args[1]:
+            usage()
+        words = call_engine({"op": "hotword_set", "id": args[1], "key": "", "words": ""}).get("hotwords", [])
+        print(json.dumps({"ok": True, "count": len(words)}, ensure_ascii=False))
+    else:
+        usage()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"错误: {error}", file=sys.stderr)
+        raise SystemExit(1)

@@ -1,18 +1,9 @@
 // Native engine IPC. All engine operations are serialized on the service
 // thread.
-#include "../common/wechat_emoticons.hpp"
 #include "control.hpp"
 #include <cstddef>
 #include <optional>
 #include <thread>
-static const wetype::WeChatEmoticons &service_emoticons() {
-  static const wetype::WeChatEmoticons data(
-      std::filesystem::path(getenv("WETYPE_SUPPORT_DIR")
-                                ? getenv("WETYPE_SUPPORT_DIR")
-                                : "/support") /
-      "wechat-emoticons.json");
-  return data;
-}
 // macOS 2.2.3.657 / Windows 2.1.3.18: the 40-byte aggregate is passed by
 // value, and is embedded at session config +0xf8 by mac-capi-v1.
 struct GroupSyncInfo {
@@ -72,16 +63,6 @@ static bool hotword_collect(void *opaque, HotWord item) {
   json_object_array_add(array, row.release());
   return true;
 }
-#if defined(__aarch64__)
-// The original enumerator passes the large value first, then its context.
-// On x86-64 that value lives on the stack and context still occupies RDI;
-// ARM64 passes its address in x0 and context in x1.
-static bool darwin_hotword_collect(HotWord item, void *opaque) {
-  return hotword_collect(opaque, item);
-}
-#else
-#define darwin_hotword_collect hotword_collect
-#endif
 struct ServiceCandidate {
   std::string text, engineText;
   std::vector<unsigned char> id;
@@ -95,7 +76,6 @@ struct ServiceSession {
   ServiceTransport *transport = nullptr;
   const std::thread::id serviceThread = std::this_thread::get_id();
   bool predicting = false;
-  uint32_t keyboard = 0;
   std::string preedit, selected;
   size_t cursor = 0;
   std::string pendingRaw, displayPreedit;
@@ -103,8 +83,7 @@ struct ServiceSession {
   size_t displayCursor = 0;
   std::vector<size_t> cursorStops;
   unsigned pending = 0;
-  bool vMode = false, preserveCommitSpacing = false;
-  bool wechatEmoji = false;
+  bool preserveCommitSpacing = false;
   bool extendedCandidates = false;
   std::mutex mutex;
   std::vector<ServiceCandidate> candidates;
@@ -184,7 +163,6 @@ constexpr size_t kExtendedCandidateBytes = 1024 * 1024;
 
 static void read_service_candidates(void *iterator,
                                     std::vector<ServiceCandidate> &output,
-                                    bool wechat, bool calendarFirst,
                                     bool extendedCandidates) {
   // A service process keeps one original runtime for its entire lifetime.
   // Resolve this hot C API once rather than looking up its symbol per rank.
@@ -213,13 +191,9 @@ static void read_service_candidates(void *iterator,
       _exit(89);
     ServiceCandidate candidate;
     candidate.text.assign(text, len);
-    if ((extendedCandidates && candidate.text.empty()) ||
-        service_emoticons().hidden(candidate.text, wechat))
+    if (extendedCandidates && candidate.text.empty())
       continue;
     candidate.engineText = candidate.text;
-    if (wechat)
-      if (const auto *entry = service_emoticons().find(candidate.text))
-        candidate.text = entry->commit;
     memcpy(&candidate.cover, c + 0x64, 4);
     // Cloud candidates carry a fixed marker pair in the engine's candidate
     // struct; local candidates leave both fields zero.
@@ -245,7 +219,7 @@ static void read_service_candidates(void *iterator,
       uint32_t type = 0, length = 0;
       const char *value = nullptr;
       memcpy(&type, node, sizeof(type));
-      if (type == 9 && output.size() < (calendarFirst ? limit : limit - 1)) {
+      if (type == 9 && output.size() < limit - 1) {
         memcpy(&value, node + 16, sizeof(value));
         memcpy(&length, node + 24, sizeof(length));
         if (length > 65536 || (!value && length))
@@ -278,14 +252,12 @@ static void read_service_candidates(void *iterator,
         bytes += candidateBytes;
     }
   }
-  if (!calendarFirst) {
-    const auto word = std::find_if(output.begin(), output.end(),
-                                  [](const auto &candidate) {
-                                    return !candidate.calendarFormat;
-                                  });
-    if (word != output.end() && word != output.begin())
-      std::rotate(output.begin(), word, word + 1);
-  }
+  const auto word = std::find_if(output.begin(), output.end(),
+                                 [](const auto &candidate) {
+                                   return !candidate.calendarFormat;
+                                 });
+  if (word != output.end() && word != output.begin())
+    std::rotate(output.begin(), word, word + 1);
 }
 // mac-capi-v1 transfers ownership of the primary iterator in both events.
 // Only CandidateUpdated also supplies a second, independently owned iterator.
@@ -315,8 +287,7 @@ static bool receive_candidates(ServiceSession &s, const void *payload,
     return false;
   if (!cloudResult)
     s.nativeCandidateVersion = version;
-  read_service_candidates(iterator.get(), s.candidates, s.wechatEmoji, s.vMode,
-                          s.extendedCandidates);
+  read_service_candidates(iterator.get(), s.candidates, s.extendedCandidates);
   ++s.revision;
   return true;
 }
@@ -338,8 +309,7 @@ static void service_listener(uint64_t, int32_t *types, void **payloads,
       uint32_t n = *(uint32_t *)((char *)payloads[i] + 8);
       if (text && n < 65536) {
         changed = true;
-        s.commits.emplace_back(
-            service_emoticons().commit(std::string(text, n), s.wechatEmoji));
+        s.commits.emplace_back(text, n);
         s.selected.clear();
       }
     } else if (types[i] == 5) {
@@ -444,7 +414,7 @@ static bool service_select(ServiceSession &s, unsigned rank,
     if (rank >= candidates->size())
       return false;
     c = (*candidates)[rank];
-    s.preserveCommitSpacing = c.calendarFormat || s.vMode;
+    s.preserveCommitSpacing = c.calendarFormat;
     s.published.clear();
   }
   using Fn = void (*)(uint64_t, const char *, uint32_t, const void *, uint32_t,
@@ -453,10 +423,8 @@ static bool service_select(ServiceSession &s, unsigned rank,
   ((Fn)syms.at("_wxime_select_candidate"))(
       s.engine, c.engineText.data(), c.engineText.size(), c.id.data(),
       c.id.size(), nullptr, 0, nullptr, 0, nullptr, 0, nullptr);
-  bool finishVMode = false;
   {
     std::lock_guard<std::mutex> lock(s.mutex);
-    finishVMode = s.vMode && !s.commits.empty();
     if (c.cover <= s.preedit.size())
       s.preedit.erase(0, c.cover);
     s.cursor = s.preedit.size();
@@ -469,39 +437,21 @@ static bool service_select(ServiceSession &s, unsigned rank,
       clear_pending_input(s);
     }
   }
-  if (finishVMode) {
-    // Calculator candidates commit a result without consuming the expression
-    // like a pinyin candidate. End VModeV2 before accepting the next key.
-    ((void (*)(uint64_t, uint32_t, bool))syms.at(
-        "_wxime_session_set_bool_option"))(s.engine, 0x11, false);
-    ((void (*)(uint64_t))syms.at("_wxime_reset_session"))(s.engine);
-    std::lock_guard<std::mutex> lock(s.mutex);
-    s.vMode = false;
-    clear_service_composition(s);
-  }
   return true;
 }
 // Caller holds the session mutex; normal replies and callback updates share
 // the same snapshot and candidate IDs. Commits are drained exactly once.
 static void service_snapshot(ServiceSession &s, json_object *response,
                              size_t candidateOffset = 0) {
-  // Wubi can commit the previous four-code word while keeping the fifth key
-  // as a new composition. The native PendingInput event owns that remaining
-  // spelling; the locally accumulated keys still include the committed code.
-  if (s.keyboard == 5 && !s.vMode && !s.commits.empty()) {
-    s.preedit = s.pendingRaw;
-    s.selected.clear();
-    s.cursor = s.preedit.size();
-  }
   // PendingInput entries can combine letters (e.g. "zh"). Their
   // count is not the number of typed ASCII bytes.
-  if (!s.pending && (!s.keyboard || !s.commits.empty())) {
+  if (!s.pending) {
     s.preedit.clear();
     s.selected.clear();
     s.cursor = 0;
     clear_pending_input(s);
   }
-  if (!s.vMode && s.preedit.empty() && s.selected.empty() && !s.predicting)
+  if (s.preedit.empty() && s.selected.empty() && !s.predicting)
     clear_service_candidates(s);
   publish_service_candidates(s);
   wire::put(response, "revision", int64_t(s.revision));
@@ -564,25 +514,6 @@ static void service_snapshot(ServiceSession &s, json_object *response,
   s.commits.clear();
 }
 static void service_loop() {
-  // Prime the original engine and QEMU's translation cache while the backend
-  // starts. The warm-up session does not enable cloud candidates; real
-  // sessions keep their original input, settings and candidate order.
-  const auto warmup = syms.find("_wxime_warm_up_session");
-  if (getenv("WETYPE_QEMU_WRAPPED") && warmup != syms.end()) {
-    ServiceSession warm;
-    alignas(16) unsigned char config[2048]{};
-    config[1] = 1;
-    for (unsigned offset : {0x8u, 0x9u, 0xau, 0xbu, 0xcu})
-      config[offset] = 1;
-    warm.engine = create_service_session(config);
-    if (warm.engine) {
-      ((void (*)(uint64_t, decltype(&service_listener), void *))syms.at(
-          "_wxime_add_session_listener"))(warm.engine, service_listener, &warm);
-      ((int (*)(uint64_t))warmup->second)(warm.engine);
-      ((void (*)(uint64_t))syms.at("_wxime_reset_session"))(warm.engine);
-      ((void (*)(uint64_t))syms.at("_wxime_destroy_session"))(warm.engine);
-    }
-  }
   ServiceTransport transport;
   std::map<uint64_t, std::unique_ptr<ServiceSession>> sessions;
   printf("{\"event\":\"ready\",\"protocol\":1,\"backend\":\"original-wetype-"
@@ -684,8 +615,8 @@ static void service_loop() {
         }
       }
       auto *array = json_object_new_array();
-      ((void (*)(decltype(&darwin_hotword_collect), void *))syms.at(
-          "_wxime_get_user_hot_word"))(darwin_hotword_collect, array);
+      ((void (*)(decltype(&hotword_collect), void *))syms.at(
+          "_wxime_get_user_hot_word"))(hotword_collect, array);
       json_object_object_add(response.get(), "hotwords", array);
     } else if (op == "close") {
       auto it = sessions.find(client);
@@ -726,40 +657,11 @@ static void service_loop() {
         if (transport.supportsUpdates() &&
             wire::number(request.get(), "candidate_updates", 0))
           state->transport = &transport;
-        state->wechatEmoji =
-            service_emoticons().ready() &&
-            wire::number(request.get(), "emoji_recommend", 1) &&
-            wire::number(request.get(), "wechat_emoji", 0);
         alignas(16) unsigned char config[2048]{};
         config[1] = 1;
         if (getenv("WETYPE_NETWORK_LIVE"))
           configure_cloud_session(
               config, wire::number(request.get(), "cloud_candidates", 1));
-        uint32_t keyboard =
-            wire::number(request.get(), "keyboard", 0) == 5 ? 5 : 0;
-        memcpy(config + 4, &keyboard, sizeof(keyboard));
-        uint32_t doublePin = std::clamp<int>(
-            wire::number(request.get(), "double_scheme", 0), 0, 7);
-        memcpy(config + 0x20, &doublePin, sizeof(doublePin));
-        // SessionCreator copies config[0x24..0x2a] into
-        // WubiSessionV2::InitArgs: mixed pinyin, unique-result and next-code
-        // commit are the bytes at 0x24/0x25/0x26. WubiSolution is the byte at
-        // 0x28; dictionary registration must select the same scheme.
-        uint32_t wubiSolution = std::clamp<int>(
-            wire::number(request.get(), "wubi_solution", 0), 0, 2);
-        if (keyboard == 5 &&
-            (!wubiDictionaryAvailable[wubiSolution] ||
-             !configure_wubi_dictionary(wubiSolution))) {
-          wire::put(response.get(), "error",
-                    std::string("selected Wubi dictionary is unavailable"));
-          transport.reply(source, wire::dump(response.get()));
-          continue;
-        }
-        config[0x24] = wire::number(request.get(), "wubi_pinyin", 0);
-        config[0x25] = wire::number(request.get(), "wubi_unique_commit", 0);
-        config[0x26] = wire::number(request.get(), "wubi_next_commit", 0);
-        config[0x28] = static_cast<unsigned char>(wubiSolution);
-        config[0xaf] = wire::number(request.get(), "wubi_wildcard_comment", 0);
         if (wire::number(request.get(), "smart_input", 1)) {
           // InputAugmenter: transpose, neighbouring-key, insertion and skip
           // correction. Offsets are recovered from the original JNI bridge.
@@ -786,20 +688,14 @@ static void service_loop() {
         config[0x1e] = wire::number(request.get(), "fuzzy_an_ai", 0);
         config[0x1f] = wire::number(request.get(), "fuzzy_eng_ong", 0);
         if (wire::number(request.get(), "emoji_recommend", 1)) {
-          config[0x33] = state->wechatEmoji;
           config[0x34] = wire::number(request.get(), "normal_emoji", 1);
           config[0x35] = wire::number(request.get(), "kaomoji", 1);
-          config[0x36] = wire::number(request.get(), "large_emoji", 1);
           config[0x39] = wire::number(request.get(), "symbol_emoji", 1);
         }
-        // SessionCreator gates construction of VModeV2 on config +0x125.
-        // The UI later activates that wrapper with session bool option 0x11.
-        config[0x125] = wire::number(request.get(), "v_mode", 1);
         // Calendar::Impl enables the original English date/time aliases.
         config[0x127] = 1;
         *(uint32_t *)(config + 0xb8) =
             wire::number(request.get(), "traditional", 0) ? 1 : 0;
-        state->keyboard = keyboard;
         state->engine = create_service_session(config);
         if (!state->engine)
           _exit(91);
@@ -859,18 +755,6 @@ static void service_loop() {
           ((void (*)(uint64_t))syms.at("_wxime_get_most_likely_sequel"))(
               s.engine);
         }
-      } else if (op == "vmode") {
-        const bool enabled = wire::number(request.get(), "enabled", 1);
-        {
-          std::lock_guard<std::mutex> lock(s.mutex);
-          s.vMode = enabled;
-        }
-        ((void (*)(uint64_t, uint32_t, bool))syms.at(
-            "_wxime_session_set_bool_option"))(s.engine, 0x11, enabled);
-        if (!enabled)
-          ((void (*)(uint64_t))syms.at("_wxime_reset_session"))(s.engine);
-        std::lock_guard<std::mutex> lock(s.mutex);
-        clear_service_composition(s);
       } else if (op == "key") {
         auto key = wire::str(request.get(), "key");
         if (key.size() != 1 || (unsigned char)key[0] < 32 ||
@@ -924,8 +808,7 @@ static void service_loop() {
                          : key));
         }
       } else if (op == "backspace") {
-        const bool selectedPinyin =
-            !s.selected.empty() && !s.keyboard && !s.vMode;
+        const bool selectedPinyin = !s.selected.empty();
         s.cursor = std::min(s.cursor, s.preedit.size());
         if (selectedPinyin)
           service_drop_last(s, true);
@@ -947,8 +830,7 @@ static void service_loop() {
       } else if (op == "delete") {
         s.cursor = std::min(s.cursor, s.preedit.size());
         if (s.cursor < s.preedit.size()) {
-          const bool selectedPinyin =
-              !s.selected.empty() && !s.keyboard && !s.vMode;
+          const bool selectedPinyin = !s.selected.empty();
           ((void (*)(uint64_t, uint32_t))syms.at(
               "_wxime_reset_internal_cursor"))(
               s.engine, uint32_t(s.preedit.size() - s.cursor - 1));
@@ -968,8 +850,7 @@ static void service_loop() {
         auto raw = s.selected + s.preedit;
         ((void (*)(uint64_t))syms.at("_wxime_reset_session"))(s.engine);
         std::lock_guard<std::mutex> lock(s.mutex);
-        s.preserveCommitSpacing = op == "raw" && s.vMode;
-        s.vMode = false;
+        s.preserveCommitSpacing = false;
         clear_service_composition(s);
         if (op == "raw" && !raw.empty())
           s.commits.push_back(raw);

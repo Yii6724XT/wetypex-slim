@@ -56,10 +56,6 @@
 #include <ucontext.h>
 #include <unistd.h>
 #include <vector>
-#if defined(__aarch64__)
-#include <asm/hwcap.h>
-#include <sys/auxv.h>
-#endif
 
 static std::map<std::string, uintptr_t> syms;
 static std::vector<std::pair<uintptr_t, std::string>> address_names;
@@ -159,127 +155,15 @@ extern "C" auto shim_signal(int number, void (*handler)(int)) -> void (*)(int) {
   return previous.sa_handler;
 }
 
-static bool original_cpu_supported(bool voice = false) {
-#if defined(__aarch64__)
-  (void)voice;
-  // The macOS ARM64 image targets Apple Silicon. Older Linux ARM64 CPUs
-  // execute that same ARM64 image through qemu-user, without ABI substitution.
-  constexpr unsigned long required =
-      HWCAP_ASIMD | HWCAP_AES | HWCAP_PMULL | HWCAP_SHA1 | HWCAP_SHA2 |
-      HWCAP_CRC32 | HWCAP_ATOMICS | HWCAP_FPHP | HWCAP_ASIMDHP | HWCAP_LRCPC |
-      HWCAP_ASIMDDP;
-  return (getauxval(AT_HWCAP) & required) == required;
-#elif defined(__x86_64__)
+static bool original_cpu_supported() {
   // Both supported x86 images use AVX2 in their software AES table setup.
-  // An AVX-capable CPU with AES-NI takes the hardware path instead; do not
-  // force those older processors into emulation merely for lacking AVX2.
+  // An AVX-capable CPU with AES-NI takes the hardware path instead.
   __builtin_cpu_init();
   if (!__builtin_cpu_supports("avx"))
     return false;
-  if (voice)
-    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
   return __builtin_cpu_supports("aes") || __builtin_cpu_supports("avx2");
-#else
-  return false;
-#endif
 }
-#ifndef WETYPE_QEMU_AARCH64
-#define WETYPE_QEMU_AARCH64 "/usr/bin/qemu-aarch64"
-#endif
-#ifndef WETYPE_QEMU_X86_64
-#define WETYPE_QEMU_X86_64 "/usr/bin/qemu-x86_64"
-#endif
-#if defined(__aarch64__)
-static constexpr const char *execution_architecture = "aarch64";
-static constexpr const char *configured_qemu = WETYPE_QEMU_AARCH64;
-static constexpr const char *static_qemu = "/usr/bin/qemu-aarch64-static";
-#else
-static constexpr const char *execution_architecture = "x86_64";
-static constexpr const char *configured_qemu = WETYPE_QEMU_X86_64;
-static constexpr const char *static_qemu = "/usr/bin/qemu-x86_64-static";
-#endif
-static std::string compatibility_executable() {
-  for (const auto *path : {configured_qemu, static_qemu})
-    if (access(path, X_OK) == 0)
-      return path;
-  return {};
-}
-static std::string host_executable;
-static bool compatibility_ready(const std::string &executable) {
-  if (executable.empty())
-    return false;
-  const pid_t child = fork();
-  if (child < 0)
-    return false;
-  if (!child) {
-    alarm(5);
-    const int sink = open("/dev/null", O_RDWR);
-    if (sink >= 0) {
-      for (int fd = 0; fd <= 2; ++fd)
-        dup2(sink, fd);
-      if (sink > 2)
-        close(sink);
-    }
-    const char *arguments[] = {
-        executable.c_str(), "-cpu",      "max",  host_executable.c_str(),
-        "voice",           "cpu-check", nullptr};
-    execv(executable.c_str(), const_cast<char *const *>(arguments));
-    _exit(126);
-  }
-  int status = 0;
-  while (waitpid(child, &status, 0) < 0) {
-    if (errno != EINTR)
-      return false;
-  }
-  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
-static bool select_execution_provider(int argc, char **argv) {
-  const char *choice = getenv("WETYPE_ENGINE_PROVIDER");
-  const std::string provider = choice && *choice ? choice : "auto";
-  if (provider != "auto" && provider != "native" && provider != "qemu") {
-    fputs("invalid original-engine execution provider\n", stderr);
-    return false;
-  }
-  const bool voice =
-      !strcmp(argv[2], "voice-service") ||
-      (!strcmp(argv[2], "business-service") &&
-       (getenv("WETYPE_VOICE_STREAM") || getenv("WETYPE_VOICE_FILE")));
-  if (getenv("WETYPE_QEMU_WRAPPED")) {
-    if (!original_cpu_supported(voice) && strcmp(argv[2], "network-info")) {
-      fputs("the compatibility provider lacks required CPU instructions; "
-            "update qemu-user\n",
-            stderr);
-      return false;
-    }
-    return true;
-  }
-  if (provider == "native" ||
-      (provider == "auto" && original_cpu_supported(voice)) ||
-      !strcmp(argv[2], "network-info"))
-    return true;
-  auto executable = compatibility_executable();
-  if (executable.empty()) {
-    fprintf(stderr, "this %s processor needs qemu-user (qemu-%s)\n",
-            execution_architecture, execution_architecture);
-    return false;
-  }
-  if (!compatibility_ready(executable)) {
-    fputs("the compatibility provider lacks required CPU instructions; update "
-          "qemu-user\n",
-          stderr);
-    return false;
-  }
-  setenv("WETYPE_QEMU_WRAPPED", "1", 1);
-  std::vector<char *> arguments{executable.data(), const_cast<char *>("-cpu"),
-                                const_cast<char *>("max")};
-  for (int i = 0; i < argc; ++i)
-    arguments.push_back(argv[i]);
-  arguments.push_back(nullptr);
-  execv(executable.c_str(), arguments.data());
-  perror("start original-engine compatibility provider");
-  return false;
-}
-static std::string upstream_app_version = "2.2.3(657)";
+static std::string upstream_app_version = "3.0.3(697)";
 static std::mutex userDataMutex;
 static std::condition_variable userDataLoaded;
 static bool userDataReady = false;
@@ -323,19 +207,9 @@ extern "C" __attribute__((used, noinline)) void shim_objc_message_error(void *, 
   _exit(85);
 }
 extern "C" void shim_objc_message();
-#if defined(__aarch64__)
-// BTI allows indirect calls and jumps into these bridges when the ELF text
-// is guarded. Use the hint encoding so older processors treat it as a NOP.
-#define WETYPE_ARM_BTI_ENTRY "hint #38\n"
-asm(".text\n.p2align 2\n.global shim_objc_message\nshim_objc_message:\n"
-    WETYPE_ARM_BTI_ENTRY
-    "cbnz x0, shim_objc_message_error\nmov x0, #0\nmov x1, #0\n"
-    "movi v0.16b, #0\nmovi v1.16b, #0\nmovi v2.16b, #0\nmovi v3.16b, #0\nret\n");
-#else
 asm(".text\n.global shim_objc_message\nshim_objc_message:\n"
     "test %rdi, %rdi\njnz shim_objc_message_error\nxor %eax, %eax\nxor %edx, %edx\n"
     "pxor %xmm0, %xmm0\npxor %xmm1, %xmm1\nret\n");
-#endif
 static bool absent_platform_class(const std::string &name) {
   // Cocoa OpenGL contexts do not exist in the headless Linux core. Nil class
   // lookup/allocation lets xnet select its bundled CPU inference backend.
@@ -346,819 +220,6 @@ struct SinCos { double sine, cosine; };
 struct SinCosFloat { float sine, cosine; };
 static SinCos shim_sincos(double value) { return {std::sin(value),std::cos(value)}; }
 static SinCosFloat shim_sincosf(float value) { return {std::sin(value),std::cos(value)}; }
-struct FlurryLocalCredentials {
-  const char *ca_cert, *client_key, *client_cert;
-  const char *server_key, *server_cert, *server_name;
-};
-static bool flurry_credentials_ready = false;
-static std::string flurry_ca_cert, flurry_client_key, flurry_client_cert,
-    flurry_server_key, flurry_server_cert, flurry_server_name;
-static void flurry_credentials_callback(void *,
-                                        const FlurryLocalCredentials *value,
-                                        const char *error) {
-  if (!value || error) {
-    fprintf(stderr, "FLURRY_CREDENTIALS_ERROR %s\n", error ? error : "unknown");
-    return;
-  }
-  fprintf(stderr,
-          "FLURRY_CREDENTIALS_READY ca=%zu client_cert=%zu server_cert=%zu "
-          "server_name=%zu\n",
-          strlen(value->ca_cert), strlen(value->client_cert),
-          strlen(value->server_cert), strlen(value->server_name));
-  flurry_ca_cert = value->ca_cert;
-  flurry_client_key = value->client_key;
-  flurry_client_cert = value->client_cert;
-  flurry_server_key = value->server_key;
-  flurry_server_cert = value->server_cert;
-  flurry_server_name = value->server_name;
-  flurry_credentials_ready = true;
-}
-enum class FlurryStatusCode : int {
-  Ok = 0,
-  Canceled = 1,
-  FilesystemFailed = 2
-};
-enum class FlurryLogLevel : int {
-  Debug = 0,
-  Info = 1,
-  Warning = 2,
-  Error = 3,
-  Fatal = 4
-};
-enum class FlurryTaskEntryType : int { File = 0, Directory = 1 };
-struct FlurryTaskInfo {
-  const char *id;
-  const char *file_path;
-  size_t file_size;
-  FlurryTaskEntryType entry_type;
-};
-struct FlurryUploadFileInfo {
-  const char *file_path;
-  const char *relative_path;
-};
-struct FlurryUploadDirectoryInfo {
-  const char *directory_path;
-  const char *relative_path;
-};
-class FlurryUploadDelegate {
-public:
-  virtual ~FlurryUploadDelegate() = default;
-  virtual void OnReadFileError(const char *, FlurryStatusCode,
-                               const char *) = 0;
-  virtual void WillStartUploadTasks(const FlurryTaskInfo *, size_t) = 0;
-  virtual void OnUploadTaskDone(const FlurryTaskInfo &, FlurryStatusCode,
-                                const char *) = 0;
-  virtual void OnUploadTaskProgress(const FlurryTaskInfo &, size_t, size_t) = 0;
-};
-class FlurryDownloadDelegate {
-public:
-  virtual ~FlurryDownloadDelegate() = default;
-  virtual void WillStartDownloadTasks(const FlurryTaskInfo *, size_t) = 0;
-  virtual void OnDownloadTaskDone(const FlurryTaskInfo &, FlurryStatusCode,
-                                  const char *) = 0;
-  virtual void OnDownloadTaskProgress(const FlurryTaskInfo &, size_t,
-                                      size_t) = 0;
-};
-class FlurryMessageDelegate {
-public:
-  virtual ~FlurryMessageDelegate() = default;
-  virtual void OnMessage(const char *, size_t) = 0;
-  virtual void OnMessageSent(int, bool, const char *) = 0;
-};
-class FlurryLogger {
-public:
-  virtual ~FlurryLogger() = default;
-  virtual void Log(FlurryLogLevel, const char *) = 0;
-};
-class FlurryDelegate : public FlurryUploadDelegate,
-                       public FlurryDownloadDelegate,
-                       public FlurryMessageDelegate,
-                       public FlurryLogger {
-public:
-  ~FlurryDelegate() override = default;
-  virtual void OnClientConnected() = 0;
-  virtual void OnPeerDisconnected() = 0;
-};
-class FlurryWXP2PDelegate : public FlurryUploadDelegate,
-                            public FlurryDownloadDelegate,
-                            public FlurryMessageDelegate,
-                            public FlurryLogger {
-public:
-  ~FlurryWXP2PDelegate() override = default;
-  // Keep these declarations on the intermediate interface.  Clang places
-  // them immediately after IFlurryUploadDelegate's slots, exactly as in the
-  // upstream IFlurryWXP2PDelegate ABI. Declaring them only on the final class
-  // moves them behind the other inherited interfaces and misroutes callbacks.
-  virtual void OnConnected(int type) = 0;
-  virtual void OnConnectBroken(int error) = 0;
-  virtual void OnConnectEndInfo(uint64_t room, const char *report,
-                                size_t length) = 0;
-};
-
-enum WXP2PTransferEvent {
-  WXP2PNone = 0,
-  WXP2PConnected = 1,
-  WXP2PSendReady = 2,
-  WXP2PSendResult = 3,
-  WXP2PBroken = 4,
-  WXP2PConnectEnd = 5,
-};
-class WXP2PTransferCallback {
-public:
-  virtual ~WXP2PTransferCallback() = default;
-  virtual int OnRecvData(const unsigned char *, int, int) = 0;
-  virtual int OnP2PEvent(WXP2PTransferEvent, int, void *, int) = 0;
-  virtual void OnWriteLog(int, const char *, int, const char *, const char *,
-                          unsigned) {}
-};
-class WXP2PTransfer {
-public:
-  virtual ~WXP2PTransfer() = default;
-  virtual int StartSession() = 0;
-  virtual int StopSession() = 0;
-  virtual int SendData(const unsigned char *, int, int, int) = 0;
-};
-class WXP2PProbeCallback final : public WXP2PTransferCallback {
-public:
-  std::atomic<bool> connected{false}, ended{false};
-  int OnRecvData(const unsigned char *, int length, int chunk) override {
-    fprintf(stdout, "{\"event\":\"wxp2p_data\",\"length\":%d,\"chunk\":%d}\n",
-            length, chunk);
-    fflush(stdout);
-    return 0;
-  }
-  int OnP2PEvent(WXP2PTransferEvent event, int error, void *data,
-                 int length) override {
-    int mode = 0;
-    if (event == WXP2PConnected && data && length >= int(sizeof(mode)))
-      memcpy(&mode, data, sizeof(mode));
-    if (event == WXP2PConnected)
-      connected = error == 0;
-    if (event == WXP2PBroken || event == WXP2PConnectEnd)
-      ended = true;
-    fprintf(stdout,
-            "{\"event\":\"wxp2p_status\",\"type\":%d,\"error\":%d,"
-            "\"mode\":%d,\"bytes\":%d}\n",
-            int(event), error, mode, length);
-    fflush(stdout);
-    return 0;
-  }
-  void OnWriteLog(int level, const char *file, int line, const char *function,
-                  const char *data, unsigned length) override {
-    if (getenv("WETYPE_HOST_DEBUG"))
-      fprintf(stderr, "WXP2P[%d] %s:%d %s %.*s\n", level, file ? file : "",
-              line, function ? function : "", int(length), data ? data : "");
-  }
-};
-
-static int run_wxp2p_probe() {
-  const char *path = getenv("WETYPE_WXP2P_DISPATCH_FILE");
-  if (!path || !*path)
-    return 2;
-  std::ifstream input(path, std::ios::binary);
-  std::string dispatch((std::istreambuf_iterator<char>(input)), {});
-  if (dispatch.empty() || dispatch.size() > 1048576)
-    return 2;
-  std::vector<unsigned char> config;
-  auto appendVarint = [&](uint64_t value) {
-    do {
-      unsigned char byte = value & 0x7f;
-      value >>= 7;
-      config.push_back(byte | (value ? 0x80 : 0));
-    } while (value);
-  };
-  appendVarint(0x0a);
-  appendVarint(dispatch.size());
-  config.insert(config.end(), dispatch.begin(), dispatch.end());
-  using Create =
-      WXP2PTransfer *(*)(WXP2PTransferCallback *, const unsigned char *, int);
-  auto create = reinterpret_cast<Create>(syms.at(
-      "__ZN13wxp2ptransfer19CreateWXP2PTransferEPNS_22IWXP2PTransferCallbackE"
-      "PKhi"));
-  WXP2PProbeCallback callback;
-  auto *session = create(&callback, config.data(), int(config.size()));
-  if (!session) {
-    fputs("WXP2P create failed\n", stderr);
-    return 2;
-  }
-  int started = session->StartSession();
-  fprintf(stdout, "{\"event\":\"wxp2p_started\",\"result\":%d}\n", started);
-  fflush(stdout);
-  for (unsigned i = 0; i < 600 && !callback.connected && !callback.ended; ++i)
-    usleep(50000);
-  session->StopSession();
-  delete session;
-  return callback.connected ? 0 : 3;
-}
-class FlurryTestDelegate final : public FlurryDelegate {
-public:
-  std::atomic<bool> connected{false}, received{false}, sent{false};
-  std::string message;
-  void OnReadFileError(const char *, FlurryStatusCode, const char *) override {}
-  void WillStartUploadTasks(const FlurryTaskInfo *, size_t) override {}
-  void OnUploadTaskDone(const FlurryTaskInfo &, FlurryStatusCode,
-                        const char *) override {}
-  void OnUploadTaskProgress(const FlurryTaskInfo &, size_t, size_t) override {}
-  void WillStartDownloadTasks(const FlurryTaskInfo *, size_t) override {}
-  void OnDownloadTaskDone(const FlurryTaskInfo &, FlurryStatusCode,
-                          const char *) override {}
-  void OnDownloadTaskProgress(const FlurryTaskInfo &, size_t, size_t) override {
-  }
-  void OnMessage(const char *data, size_t size) override {
-    message.assign(data, size);
-    received = true;
-  }
-  void OnMessageSent(int, bool success, const char *) override {
-    sent = success;
-  }
-  void Log(FlurryLogLevel level, const char *text) override {
-    if (getenv("WETYPE_HOST_DEBUG"))
-      fprintf(stderr, "FLURRY[%d] %s\n", int(level), text ? text : "");
-  }
-  void OnClientConnected() override { connected = true; }
-  void OnPeerDisconnected() override { connected = false; }
-};
-static std::mutex flurry_event_lock;
-static void emit_flurry_event(const char *type, const char *path = nullptr,
-                              size_t transferred = 0, size_t total = 0,
-                              int status = 0, const char *error = nullptr) {
-  auto event = wire::object();
-  wire::put(event.get(), "event", type);
-  if (path)
-    wire::put(event.get(), "path", path);
-  wire::put(event.get(), "transferred", int64_t(transferred));
-  wire::put(event.get(), "total", int64_t(total));
-  wire::put(event.get(), "status", int64_t(status));
-  if (error)
-    wire::put(event.get(), "error", error);
-  std::lock_guard lock(flurry_event_lock);
-  puts(wire::dump(event.get()).c_str());
-  fflush(stdout);
-}
-static void emit_flurry_grpc_ready(unsigned port) {
-  auto event = wire::object();
-  wire::put(event.get(), "event", "grpc_ready");
-  wire::put(event.get(), "port", int64_t(port));
-  wire::put(event.get(), "ca_cert", flurry_ca_cert);
-  wire::put(event.get(), "server_name", flurry_server_name);
-  std::lock_guard lock(flurry_event_lock);
-  puts(wire::dump(event.get()).c_str());
-  fflush(stdout);
-}
-class FlurryLiveDelegate final : public FlurryDelegate {
-public:
-  std::atomic<bool> connected{false};
-  void OnReadFileError(const char *path, FlurryStatusCode status,
-                       const char *error) override {
-    emit_flurry_event("read_error", path, 0, 0, int(status), error);
-  }
-  void WillStartUploadTasks(const FlurryTaskInfo *tasks,
-                            size_t count) override {
-    emit_flurry_event("upload_start",
-                      count && tasks ? tasks[0].file_path : nullptr, 0, count);
-  }
-  void OnUploadTaskDone(const FlurryTaskInfo &task, FlurryStatusCode status,
-                        const char *error) override {
-    emit_flurry_event("upload_done", task.file_path, task.file_size,
-                      task.file_size, int(status), error);
-  }
-  void OnUploadTaskProgress(const FlurryTaskInfo &task, size_t sent,
-                            size_t total) override {
-    emit_flurry_event("upload_progress", task.file_path, sent, total);
-  }
-  void WillStartDownloadTasks(const FlurryTaskInfo *tasks,
-                              size_t count) override {
-    emit_flurry_event("download_start",
-                      count && tasks ? tasks[0].file_path : nullptr, 0, count);
-  }
-  void OnDownloadTaskDone(const FlurryTaskInfo &task, FlurryStatusCode status,
-                          const char *error) override {
-    emit_flurry_event("download_done", task.file_path, task.file_size,
-                      task.file_size, int(status), error);
-  }
-  void OnDownloadTaskProgress(const FlurryTaskInfo &task, size_t written,
-                              size_t total) override {
-    emit_flurry_event("download_progress", task.file_path, written, total);
-  }
-  void OnMessage(const char *, size_t size) override {
-    emit_flurry_event("message", nullptr, size, size);
-  }
-  void OnMessageSent(int id, bool success, const char *error) override {
-    emit_flurry_event("message_sent", nullptr, id, id, success ? 0 : 1, error);
-  }
-  void Log(FlurryLogLevel level, const char *text) override {
-    if (getenv("WETYPE_HOST_DEBUG"))
-      fprintf(stderr, "FLURRY[%d] %s\n", int(level), text ? text : "");
-  }
-  void OnClientConnected() override {
-    connected = true;
-    emit_flurry_event("connected");
-  }
-  void OnPeerDisconnected() override {
-    connected = false;
-    emit_flurry_event("disconnected");
-  }
-};
-class FlurryWXP2PLiveDelegate final : public FlurryWXP2PDelegate {
-public:
-  std::atomic<bool> connected{false};
-  void OnReadFileError(const char *path, FlurryStatusCode status,
-                       const char *error) override {
-    emit_flurry_event("read_error", path, 0, 0, int(status), error);
-  }
-  void WillStartUploadTasks(const FlurryTaskInfo *tasks,
-                            size_t count) override {
-    emit_flurry_event("upload_start",
-                      count && tasks ? tasks[0].file_path : nullptr, 0, count);
-  }
-  void OnUploadTaskDone(const FlurryTaskInfo &task, FlurryStatusCode status,
-                        const char *error) override {
-    emit_flurry_event("upload_done", task.file_path, task.file_size,
-                      task.file_size, int(status), error);
-  }
-  void OnUploadTaskProgress(const FlurryTaskInfo &task, size_t sent,
-                            size_t total) override {
-    emit_flurry_event("upload_progress", task.file_path, sent, total);
-  }
-  void WillStartDownloadTasks(const FlurryTaskInfo *tasks,
-                              size_t count) override {
-    emit_flurry_event("download_start",
-                      count && tasks ? tasks[0].file_path : nullptr, 0, count);
-  }
-  void OnDownloadTaskDone(const FlurryTaskInfo &task, FlurryStatusCode status,
-                          const char *error) override {
-    emit_flurry_event("download_done", task.file_path, task.file_size,
-                      task.file_size, int(status), error);
-  }
-  void OnDownloadTaskProgress(const FlurryTaskInfo &task, size_t written,
-                              size_t total) override {
-    emit_flurry_event("download_progress", task.file_path, written, total);
-  }
-  void OnMessage(const char *, size_t size) override {
-    emit_flurry_event("message", nullptr, size, size);
-  }
-  void OnMessageSent(int id, bool success, const char *error) override {
-    emit_flurry_event("message_sent", nullptr, id, id, success ? 0 : 1, error);
-  }
-  void Log(FlurryLogLevel level, const char *text) override {
-    if (getenv("WETYPE_HOST_DEBUG"))
-      fprintf(stderr, "FLURRY_WXP2P[%d] %s\n", int(level), text ? text : "");
-  }
-  void OnConnected(int type) override {
-    connected = true;
-    emit_flurry_event("connected", nullptr, type, type);
-  }
-  void OnConnectBroken(int error) override {
-    connected = false;
-    emit_flurry_event("disconnected", nullptr, 0, 0, error);
-  }
-  void OnConnectEndInfo(uint64_t room, const char *, size_t length) override {
-    emit_flurry_event("connect_end", nullptr, room, length);
-  }
-};
-struct FlurryGrpcCredentials {
-  const char *local_cert;
-  const char *local_key;
-  const char *remote_ca_cert;
-  const char *server_name;
-};
-static bool run_flurry_loopback_test() {
-  char server_download[] = "/tmp/wetypex-flurry-server.XXXXXX";
-  char client_download[] = "/tmp/wetypex-flurry-client.XXXXXX";
-  if (!mkdtemp(server_download) || !mkdtemp(client_download))
-    return false;
-  std::string server_temp = std::string(server_download) + "/.parts";
-  std::string client_temp = std::string(client_download) + "/.parts";
-  mkdir(server_temp.c_str(), 0700);
-  mkdir(client_temp.c_str(), 0700);
-
-  int probe = socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
-  sockaddr_in6 address{};
-  address.sin6_family = AF_INET6;
-  address.sin6_addr = in6addr_any;
-  address.sin6_port = 0;
-  socklen_t address_size = sizeof(address);
-  if (probe < 0 ||
-      bind(probe, reinterpret_cast<sockaddr *>(&address), sizeof(address)) ||
-      getsockname(probe, reinterpret_cast<sockaddr *>(&address),
-                  &address_size)) {
-    if (probe >= 0)
-      close(probe);
-    return false;
-  }
-  const unsigned port = ntohs(address.sin6_port);
-  close(probe);
-
-  using Constructor =
-      void (*)(void *, const char *, const char *, FlurryDelegate *, int);
-  using StartServer =
-      bool (*)(void *, const char *, const FlurryGrpcCredentials &);
-  using Connect =
-      bool (*)(void *, const char *, const FlurryGrpcCredentials &, int);
-  using SendMessage = void (*)(void *, int, const char *, size_t);
-  auto constructor = reinterpret_cast<Constructor>(
-      syms.at("__ZN6flurry6FlurryC1EPKcS2_PNS_15IFlurryDelegateENS_"
-              "14PeerAckSupportE"));
-  auto start_server = reinterpret_cast<StartServer>(
-      syms.at("__ZN6flurry6Flurry11StartServerEPKcRKNS_15GrpcCredentialsE"));
-  auto connect = reinterpret_cast<Connect>(
-      syms.at("__ZN6flurry6Flurry7ConnectEPKcRKNS_15GrpcCredentialsEi"));
-  auto send_message = reinterpret_cast<SendMessage>(
-      syms.at("__ZN6flurry6Flurry11SendMessageEiPKcm"));
-
-  FlurryTestDelegate server_delegate, client_delegate;
-  alignas(16) unsigned char server[32]{}, client[32]{};
-  constructor(server, server_download, server_temp.c_str(), &server_delegate,
-              0);
-  constructor(client, client_download, client_temp.c_str(), &client_delegate,
-              0);
-  FlurryGrpcCredentials server_credentials{flurry_server_cert.c_str(),
-                                           flurry_server_key.c_str(),
-                                           flurry_ca_cert.c_str(), nullptr};
-  FlurryGrpcCredentials client_credentials{
-      flurry_client_cert.c_str(), flurry_client_key.c_str(),
-      flurry_ca_cert.c_str(), flurry_server_name.c_str()};
-  std::string listen = "[::]:" + std::to_string(port);
-  std::string destination = "127.0.0.1:" + std::to_string(port);
-  bool started = start_server(server, listen.c_str(), server_credentials);
-  bool connected =
-      started && connect(client, destination.c_str(), client_credentials, 5);
-  static const char message[] = "wetypex-flurry-loopback";
-  if (connected)
-    send_message(client, 1, message, sizeof(message) - 1);
-  for (unsigned i = 0;
-       i < 100 && !(client_delegate.sent && server_delegate.received); ++i)
-    usleep(20000);
-  const bool passed = connected && client_delegate.sent &&
-                      server_delegate.received &&
-                      server_delegate.message == message;
-  fprintf(stderr,
-          "FLURRY_LOOPBACK server=%d connected=%d sent=%d received=%d\n",
-          started, connected, bool(client_delegate.sent),
-          bool(server_delegate.received));
-  // The library requires destruction to happen asynchronously after its
-  // disconnect callback. The loopback verifier exits immediately below, so
-  // the operating system owns final teardown of the two short-lived peers.
-  return passed;
-}
-static int run_flurry_server(const std::string &initialCommand = {}) {
-  const char *download = getenv("WETYPE_FLURRY_DOWNLOAD_DIR");
-  const char *temporary = getenv("WETYPE_FLURRY_TEMP_DIR");
-  if (!download || !*download || !temporary || !*temporary) {
-    fputs("flurry-server requires download and temporary directories\n",
-          stderr);
-    return 2;
-  }
-  mkdir(download, 0700);
-  mkdir(temporary, 0700);
-  int probe = socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
-  sockaddr_in6 address{};
-  address.sin6_family = AF_INET6;
-  address.sin6_addr = in6addr_any;
-  socklen_t address_size = sizeof(address);
-  if (probe < 0 ||
-      bind(probe, reinterpret_cast<sockaddr *>(&address), sizeof(address)) ||
-      getsockname(probe, reinterpret_cast<sockaddr *>(&address),
-                  &address_size)) {
-    if (probe >= 0)
-      close(probe);
-    return 2;
-  }
-  const unsigned port = ntohs(address.sin6_port);
-  close(probe);
-  using Constructor =
-      void (*)(void *, const char *, const char *, FlurryDelegate *, int);
-  using StartServer =
-      bool (*)(void *, const char *, const FlurryGrpcCredentials &);
-  using Connect =
-      bool (*)(void *, const char *, const FlurryGrpcCredentials &, int);
-  using UploadFiles = void (*)(void *, const FlurryUploadFileInfo *, size_t);
-  using UploadEntries = void (*)(void *, const FlurryUploadFileInfo *, size_t,
-                                 const FlurryUploadDirectoryInfo *, size_t);
-  auto constructor = reinterpret_cast<Constructor>(
-      syms.at("__ZN6flurry6FlurryC1EPKcS2_PNS_15IFlurryDelegateENS_"
-              "14PeerAckSupportE"));
-  auto start_server = reinterpret_cast<StartServer>(
-      syms.at("__ZN6flurry6Flurry11StartServerEPKcRKNS_15GrpcCredentialsE"));
-  auto connect_peer = reinterpret_cast<Connect>(
-      syms.at("__ZN6flurry6Flurry7ConnectEPKcRKNS_15GrpcCredentialsEi"));
-  auto upload_files = reinterpret_cast<UploadFiles>(
-      syms.at("__ZN6flurry6Flurry11UploadFilesEPKNS_14UploadFileInfoEm"));
-  auto upload_entries = reinterpret_cast<UploadEntries>(
-      syms.at("__ZN6flurry6Flurry13UploadEntriesEPKNS_14UploadFileInfoEmPKNS_"
-              "19UploadDirectoryInfoEm"));
-  FlurryLiveDelegate delegate;
-  alignas(16) unsigned char server[32]{};
-  // We advertise capability 0x2 (range ACK support). Match that promise for
-  // direct transfers too, otherwise the peer can report failure after saving.
-  constructor(server, download, temporary, &delegate, 1);
-  auto ready = wire::object();
-  wire::put(ready.get(), "event", "ready");
-  wire::put(ready.get(), "port", int64_t(port));
-  wire::put(ready.get(), "ca_cert", flurry_ca_cert);
-  wire::put(ready.get(), "server_name", flurry_server_name);
-  if (initialCommand.empty()) {
-    puts(wire::dump(ready.get()).c_str());
-    fflush(stdout);
-  }
-  if (const char *ready_path = getenv("WETYPE_FLURRY_READY_FILE")) {
-    std::ofstream output(ready_path, std::ios::trunc);
-    output << wire::dump(ready.get()) << '\n';
-  }
-  std::string command = initialCommand;
-  if (command.empty() && !std::getline(std::cin, command))
-    return 2;
-  auto role = wire::parse(command);
-  const auto action = wire::str(role.get(), "action");
-  const auto remote_ca_file = wire::str(role.get(), "remote_ca_file");
-  std::ifstream remote_ca_stream(remote_ca_file);
-  std::string remote_ca((std::istreambuf_iterator<char>(remote_ca_stream)), {});
-  bool role_started = false;
-  if (action == "server" && !remote_ca.empty()) {
-    FlurryGrpcCredentials credentials{flurry_server_cert.c_str(),
-                                      flurry_server_key.c_str(),
-                                      remote_ca.c_str(), nullptr};
-    std::string listen = "[::]:" + std::to_string(port);
-    role_started = start_server(server, listen.c_str(), credentials);
-  } else if (action == "connect" && !remote_ca.empty()) {
-    const auto destination = wire::str(role.get(), "server_addr");
-    const auto remote_server_name = wire::str(role.get(), "server_name");
-    if (!destination.empty() && !remote_server_name.empty()) {
-      FlurryGrpcCredentials credentials{
-          flurry_client_cert.c_str(), flurry_client_key.c_str(),
-          remote_ca.c_str(), remote_server_name.c_str()};
-      role_started = connect_peer(server, destination.c_str(), credentials, 10);
-    }
-  }
-  if (!role_started) {
-    emit_flurry_event("start_failed");
-    return 2;
-  }
-  emit_flurry_event("role_started");
-  if (!initialCommand.empty())
-    emit_flurry_grpc_ready(port);
-  while (std::getline(std::cin, command)) {
-    auto request = wire::parse(command);
-    const auto request_action = wire::str(request.get(), "action");
-    if (request_action == "quit")
-      _exit(0);
-    if (request_action != "upload" && request_action != "upload_directory")
-      continue;
-    const auto path = wire::str(request.get(), "path");
-    struct stat file_status{};
-    if (path.empty() || stat(path.c_str(), &file_status) ||
-        (request_action == "upload" ? !S_ISREG(file_status.st_mode)
-                                    : !S_ISDIR(file_status.st_mode))) {
-      emit_flurry_event("read_error", path.c_str(), 0, 0,
-                        int(FlurryStatusCode::FilesystemFailed),
-                        "file does not exist");
-      continue;
-    }
-    if (request_action == "upload") {
-      FlurryUploadFileInfo file{path.c_str(), nullptr};
-      upload_files(server, &file, 1);
-      continue;
-    }
-    std::error_code traversal_error;
-    auto root =
-        std::filesystem::absolute(path, traversal_error).lexically_normal();
-    if (root.filename().empty() && root != root.root_path())
-      root = root.parent_path();
-    const auto root_name = root.filename().string();
-    if (traversal_error || root_name.empty()) {
-      emit_flurry_event("read_error", path.c_str(), 0, 0,
-                        int(FlurryStatusCode::FilesystemFailed),
-                        "请选择一个普通文件夹");
-      continue;
-    }
-    std::vector<std::string> file_paths, file_relatives, directory_paths,
-        directory_relatives;
-    directory_paths.push_back(root.string());
-    directory_relatives.push_back(root_name);
-    for (std::filesystem::recursive_directory_iterator
-             iterator(root, traversal_error),
-         end;
-         !traversal_error && iterator != end;
-         iterator.increment(traversal_error)) {
-      const auto type = iterator->symlink_status(traversal_error);
-      if (traversal_error)
-        break;
-      if (!std::filesystem::is_directory(type) &&
-          !std::filesystem::is_regular_file(type)) {
-        traversal_error =
-            std::make_error_code(std::errc::operation_not_supported);
-        break;
-      }
-      auto relative = (std::filesystem::path(root_name) /
-                       iterator->path().lexically_relative(root))
-                          .generic_string();
-      if (std::filesystem::is_directory(type)) {
-        directory_paths.push_back(iterator->path().string());
-        directory_relatives.push_back(std::move(relative));
-      } else {
-        file_paths.push_back(iterator->path().string());
-        file_relatives.push_back(std::move(relative));
-      }
-    }
-    if (traversal_error) {
-      emit_flurry_event("read_error", path.c_str(), 0, 0,
-                        int(FlurryStatusCode::FilesystemFailed),
-                        traversal_error == std::errc::operation_not_supported
-                            ? "目录包含符号链接或其他不支持的文件类型"
-                            : traversal_error.message().c_str());
-      continue;
-    }
-    std::vector<FlurryUploadFileInfo> files;
-    std::vector<FlurryUploadDirectoryInfo> directories;
-    for (size_t i = 0; i < file_paths.size(); ++i)
-      files.push_back({file_paths[i].c_str(), file_relatives[i].c_str()});
-    for (size_t i = 0; i < directory_paths.size(); ++i)
-      directories.push_back(
-          {directory_paths[i].c_str(), directory_relatives[i].c_str()});
-    upload_entries(server, files.data(), files.size(), directories.data(),
-                   directories.size());
-  }
-  _exit(0);
-}
-static int run_flurry_wxp2p_server() {
-  const char *download = getenv("WETYPE_FLURRY_DOWNLOAD_DIR");
-  const char *temporary = getenv("WETYPE_FLURRY_TEMP_DIR");
-  if (!download || !*download || !temporary || !*temporary)
-    return 2;
-  mkdir(download, 0700);
-  mkdir(temporary, 0700);
-  using Constructor = void (*)(void *, const char *, const char *,
-                               FlurryWXP2PLiveDelegate *, const char *, size_t);
-  using GrpcConstructor =
-      void (*)(void *, const char *, const char *, FlurryDelegate *, int);
-  using StartServer =
-      bool (*)(void *, const char *, const FlurryGrpcCredentials &);
-  using UploadFiles = void (*)(void *, const FlurryUploadFileInfo *, size_t);
-  using UploadEntries = void (*)(void *, const FlurryUploadFileInfo *, size_t,
-                                 const FlurryUploadDirectoryInfo *, size_t);
-  auto constructor = reinterpret_cast<Constructor>(
-      syms.at("__ZN6flurry11FlurryWXP2PC1EPKcS2_PNS_20IFlurryWXP2PDelegateES2_"
-              "m"));
-  auto uploadFiles = reinterpret_cast<UploadFiles>(
-      syms.at("__ZN6flurry11FlurryWXP2P11UploadFilesEPKNS_14UploadFileInfoEm"));
-  auto uploadEntries = reinterpret_cast<UploadEntries>(syms.at(
-      "__ZN6flurry11FlurryWXP2P13UploadEntriesEPKNS_14UploadFileInfoEmPKNS_"
-      "19UploadDirectoryInfoEm"));
-  auto grpcConstructor = reinterpret_cast<GrpcConstructor>(
-      syms.at("__ZN6flurry6FlurryC1EPKcS2_PNS_15IFlurryDelegateENS_"
-              "14PeerAckSupportE"));
-  auto startServer = reinterpret_cast<StartServer>(
-      syms.at("__ZN6flurry6Flurry11StartServerEPKcRKNS_15GrpcCredentialsE"));
-  FlurryWXP2PLiveDelegate delegate;
-  FlurryLiveDelegate grpcDelegate;
-  alignas(16) unsigned char session[32]{};
-  alignas(16) unsigned char grpcServer[32]{};
-  std::string dispatchPath = getenv("WETYPE_WXP2P_DISPATCH_FILE")
-                                 ? getenv("WETYPE_WXP2P_DISPATCH_FILE")
-                                 : "";
-  std::string remoteCaPath = getenv("WETYPE_FLURRY_REMOTE_CA_FILE")
-                                 ? getenv("WETYPE_FLURRY_REMOTE_CA_FILE")
-                                 : "";
-  std::string pendingCommand;
-  if (dispatchPath.empty()) {
-    auto ready = wire::object();
-    wire::put(ready.get(), "event", "ready");
-    wire::put(ready.get(), "transport", "wxp2p");
-    wire::put(ready.get(), "ca_cert", flurry_ca_cert);
-    wire::put(ready.get(), "server_name", flurry_server_name);
-    puts(wire::dump(ready.get()).c_str());
-    fflush(stdout);
-    while (std::getline(std::cin, pendingCommand)) {
-      auto request = wire::parse(pendingCommand);
-      const auto action = wire::str(request.get(), "action");
-      if (action == "quit")
-        _exit(0);
-      // A paired sender can offer direct gRPC without WXP2P dispatch. Keep
-      // this process and its already-published certificate when taking that
-      // path.
-      if (action == "server")
-        return run_flurry_server(pendingCommand);
-      if (action == "wxp2p_start") {
-        dispatchPath = wire::str(request.get(), "dispatch_path");
-        remoteCaPath = wire::str(request.get(), "remote_ca_file");
-        break;
-      }
-    }
-  }
-  std::ifstream dispatchInput(dispatchPath, std::ios::binary);
-  std::string dispatch((std::istreambuf_iterator<char>(dispatchInput)), {});
-  if (dispatch.empty() || dispatch.size() > 1048576) {
-    emit_flurry_event("start_failed", dispatchPath.c_str(), 0, 0, 2,
-                      "invalid WXP2P dispatch result");
-    return 2;
-  }
-  constructor(session, download, temporary, &delegate, dispatch.data(),
-              dispatch.size());
-  emit_flurry_event("role_started");
-  if (!remoteCaPath.empty()) {
-    std::ifstream remoteCaInput(remoteCaPath);
-    std::string remoteCa((std::istreambuf_iterator<char>(remoteCaInput)), {});
-    int probe = socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    sockaddr_in6 address{};
-    address.sin6_family = AF_INET6;
-    address.sin6_addr = in6addr_any;
-    socklen_t addressSize = sizeof(address);
-    bool serverReady = probe >= 0 &&
-                       !bind(probe, reinterpret_cast<sockaddr *>(&address),
-                             sizeof(address)) &&
-                       !getsockname(probe,
-                                    reinterpret_cast<sockaddr *>(&address),
-                                    &addressSize);
-    const unsigned port = serverReady ? ntohs(address.sin6_port) : 0;
-    if (probe >= 0)
-      close(probe);
-    if (serverReady && !remoteCa.empty()) {
-      // Current mobile clients advertise capability 0x2, which the upstream
-      // controller maps to PeerAckSupport::Supported. Without this, the file
-      // is saved locally but the sender never receives its completion ACK and
-      // reports a false failure.
-      grpcConstructor(grpcServer, download, temporary, &grpcDelegate, 1);
-      FlurryGrpcCredentials credentials{flurry_server_cert.c_str(),
-                                        flurry_server_key.c_str(),
-                                        remoteCa.c_str(), nullptr};
-      const std::string listen = "[::]:" + std::to_string(port);
-      serverReady = startServer(grpcServer, listen.c_str(), credentials);
-    } else {
-      serverReady = false;
-    }
-    if (serverReady)
-      emit_flurry_grpc_ready(port);
-    else
-      emit_flurry_event("grpc_start_failed", remoteCaPath.c_str(), 0, 0, 2,
-                        "unable to start Flurry server");
-  }
-  std::string command;
-  while (std::getline(std::cin, command)) {
-    auto request = wire::parse(command);
-    const auto action = wire::str(request.get(), "action");
-    if (action == "quit")
-      _exit(0);
-    if (action != "upload" && action != "upload_directory")
-      continue;
-    const auto path = wire::str(request.get(), "path");
-    struct stat fileStatus{};
-    if (path.empty() || stat(path.c_str(), &fileStatus) ||
-        (action == "upload" ? !S_ISREG(fileStatus.st_mode)
-                            : !S_ISDIR(fileStatus.st_mode))) {
-      emit_flurry_event("read_error", path.c_str(), 0, 0,
-                        int(FlurryStatusCode::FilesystemFailed),
-                        "file does not exist");
-      continue;
-    }
-    if (action == "upload") {
-      FlurryUploadFileInfo file{path.c_str(), nullptr};
-      uploadFiles(session, &file, 1);
-      continue;
-    }
-    std::filesystem::path root(path);
-    const auto rootName = root.filename().string();
-    std::vector<std::string> filePaths, fileRelatives, directoryPaths,
-        directoryRelatives;
-    directoryPaths.push_back(root.string());
-    directoryRelatives.push_back(rootName);
-    std::error_code traversalError;
-    for (std::filesystem::recursive_directory_iterator
-             iterator(root, traversalError),
-         end;
-         !traversalError && iterator != end;
-         iterator.increment(traversalError)) {
-      auto relative =
-          (std::filesystem::path(rootName) /
-           std::filesystem::relative(iterator->path(), root, traversalError))
-              .generic_string();
-      if (traversalError)
-        break;
-      if (iterator->is_directory()) {
-        directoryPaths.push_back(iterator->path().string());
-        directoryRelatives.push_back(std::move(relative));
-      } else if (iterator->is_regular_file()) {
-        filePaths.push_back(iterator->path().string());
-        fileRelatives.push_back(std::move(relative));
-      }
-    }
-    if (traversalError) {
-      emit_flurry_event("read_error", path.c_str(), 0, 0,
-                        int(FlurryStatusCode::FilesystemFailed),
-                        traversalError.message().c_str());
-      continue;
-    }
-    std::vector<FlurryUploadFileInfo> files;
-    std::vector<FlurryUploadDirectoryInfo> directories;
-    for (size_t i = 0; i < filePaths.size(); ++i)
-      files.push_back({filePaths[i].c_str(), fileRelatives[i].c_str()});
-    for (size_t i = 0; i < directoryPaths.size(); ++i)
-      directories.push_back(
-          {directoryPaths[i].c_str(), directoryRelatives[i].c_str()});
-    uploadEntries(session, files.data(), files.size(), directories.data(),
-                  directories.size());
-  }
-  _exit(0);
-}
 alignas(16) static unsigned char default_rune_locale[4096];
 static uint32_t rune_mask(int c) {
   uint32_t r = 0;
@@ -1464,19 +525,7 @@ extern "C" void shim_cpp_cv_timed_wait(void *p, void *lock,
 extern "C" bool shim_cpp_mutex_try_lock(void *p) {
   return shim_mutex_trylock(p) == 0;
 }
-#if defined(__aarch64__)
-extern "C" void shim_promise_void_get_future();
-extern "C" void arm_call_get_future(void *, void *, void *);
-asm(".text\n.p2align 2\n"
-    ".global shim_promise_void_get_future\nshim_promise_void_get_future:\n"
-    WETYPE_ARM_BTI_ENTRY
-    "mov x1, x0\nmov x0, x8\nb shim_promise_void_get_future_impl\n"
-    ".global arm_call_get_future\narm_call_get_future:\n"
-    WETYPE_ARM_BTI_ENTRY
-    "mov x8, x0\nmov x0, x1\nmov x16, x2\nbr x16\n");
-#else
 #define shim_promise_void_get_future_impl shim_promise_void_get_future
-#endif
 extern "C" __attribute__((used, noinline)) void shim_promise_void_get_future_impl(void *output, void *promise) {
   // Flurry constructs libc++'s __assoc_sub_state inline with Darwin's static
   // pthread signatures, then calls the dynamically imported get_future().
@@ -1504,11 +553,7 @@ extern "C" __attribute__((used, noinline)) void shim_promise_void_get_future_imp
   }();
   if (!original)
     _exit(86);
-#if defined(__aarch64__)
-  arm_call_get_future(output, promise, reinterpret_cast<void *>(original));
-#else
   original(output, promise);
-#endif
 }
 extern "C" int shim_threadid(pthread_t t, uint64_t *out) {
   if (t && !pthread_equal(t, pthread_self()))
@@ -2028,21 +1073,13 @@ extern "C" int shim_sysctlbyname(const char *name, void *old_value,
     if (!text || !*text)
       text = "LINUX";
   } else if (!strcmp(name, "hw.machine")) {
-#if defined(__aarch64__)
-    text = "arm64";
-#else
     text = "x86_64";
-#endif
   } else if (!strcmp(name, "kern.osrelease")) {
     text = "24.2.0";
   } else if (!strcmp(name, "kern.osproductversion")) {
     text = "15.2";
   } else if (!strcmp(name, "machdep.cpu.brand_string")) {
-#if defined(__aarch64__)
-    text = "Linux ARM64";
-#else
     text = "Linux x86_64";
-#endif
   }
   if (text)
     return sysctl_copy(text, strlen(text) + 1, old_value, old_size);
@@ -2096,7 +1133,6 @@ extern "C" __attribute__((used, noinline)) void *shim_tlv_impl(void *d) {
 }
 extern "C" void shim_tlv();
 extern "C" void shim_chkstk();
-#if defined(__x86_64__)
 asm(".text\n.global shim_chkstk\nshim_chkstk:\npush %rcx\npush %rax\nlea "
     "24(%rsp),%rcx\n"
     "cmp $4096,%rax\njb 2f\n1: sub $4096,%rcx\ntestb $0,(%rcx)\nsub "
@@ -2123,96 +1159,7 @@ asm(".text\n.global shim_tlv\nshim_tlv:\n"
     "224(%rsp),%xmm14\nmovdqu 240(%rsp),%xmm15\n"
     "add $264,%rsp\npop %r11\npop %r10\npop %r9\npop %r8\npop %rcx\npop "
     "%rdx\npop %rsi\npop %rdi\nret\n");
-#elif defined(__aarch64__)
-// Darwin's TLV call preserves all argument/SIMD registers except its x0 result.
-asm(
-    ".text\n"
-    ".p2align 2\n"
-    ".global shim_tlv\n"
-    "shim_tlv:\n"
-    ".cfi_startproc\n"
-    WETYPE_ARM_BTI_ENTRY
-    "sub sp, sp, #688\n"
-    ".cfi_def_cfa_offset 688\n"
-    "stp x1, x2, [sp, #0]\n"
-    "stp x3, x4, [sp, #16]\n"
-    "stp x5, x6, [sp, #32]\n"
-    "stp x7, x8, [sp, #48]\n"
-    "stp x9, x10, [sp, #64]\n"
-    "stp x11, x12, [sp, #80]\n"
-    "stp x13, x14, [sp, #96]\n"
-    "stp x15, x16, [sp, #112]\n"
-    "stp x17, x18, [sp, #128]\n"
-    "stp x29, x30, [sp, #144]\n"
-    ".cfi_offset 29, -544\n"
-    ".cfi_offset 30, -536\n"
-    "mrs x16, nzcv\n"
-    "str x16, [sp, #160]\n"
-    "stp q0, q1, [sp, #176]\n"
-    "stp q2, q3, [sp, #208]\n"
-    "stp q4, q5, [sp, #240]\n"
-    "stp q6, q7, [sp, #272]\n"
-    "stp q8, q9, [sp, #304]\n"
-    "stp q10, q11, [sp, #336]\n"
-    "stp q12, q13, [sp, #368]\n"
-    "stp q14, q15, [sp, #400]\n"
-    "stp q16, q17, [sp, #432]\n"
-    "stp q18, q19, [sp, #464]\n"
-    "stp q20, q21, [sp, #496]\n"
-    "stp q22, q23, [sp, #528]\n"
-    "stp q24, q25, [sp, #560]\n"
-    "stp q26, q27, [sp, #592]\n"
-    "stp q28, q29, [sp, #624]\n"
-    "stp q30, q31, [sp, #656]\n"
-    "bl shim_tlv_impl\n"
-    "ldp q0, q1, [sp, #176]\n"
-    "ldp q2, q3, [sp, #208]\n"
-    "ldp q4, q5, [sp, #240]\n"
-    "ldp q6, q7, [sp, #272]\n"
-    "ldp q8, q9, [sp, #304]\n"
-    "ldp q10, q11, [sp, #336]\n"
-    "ldp q12, q13, [sp, #368]\n"
-    "ldp q14, q15, [sp, #400]\n"
-    "ldp q16, q17, [sp, #432]\n"
-    "ldp q18, q19, [sp, #464]\n"
-    "ldp q20, q21, [sp, #496]\n"
-    "ldp q22, q23, [sp, #528]\n"
-    "ldp q24, q25, [sp, #560]\n"
-    "ldp q26, q27, [sp, #592]\n"
-    "ldp q28, q29, [sp, #624]\n"
-    "ldp q30, q31, [sp, #656]\n"
-    "ldr x16, [sp, #160]\n"
-    "msr nzcv, x16\n"
-    "ldp x1, x2, [sp, #0]\n"
-    "ldp x3, x4, [sp, #16]\n"
-    "ldp x5, x6, [sp, #32]\n"
-    "ldp x7, x8, [sp, #48]\n"
-    "ldp x9, x10, [sp, #64]\n"
-    "ldp x11, x12, [sp, #80]\n"
-    "ldp x13, x14, [sp, #96]\n"
-    "ldp x15, x16, [sp, #112]\n"
-    "ldp x17, x18, [sp, #128]\n"
-    "ldp x29, x30, [sp, #144]\n"
-    "add sp, sp, #688\n"
-    ".cfi_def_cfa_offset 0\n"
-    "ret\n"
-    ".cfi_endproc\n"
-    ".p2align 2\n"
-    ".global shim_chkstk\n"
-    "shim_chkstk:\n"
-    WETYPE_ARM_BTI_ENTRY
-    "mov x16, sp\n"
-    "sub x17, sp, x9\n"
-    "1: sub x16, x16, #4096\n"
-    "cmp x16, x17\n"
-    "b.ls 2f\n"
-    "ldr xzr, [x16]\n"
-    "b 1b\n"
-    "2: ldr xzr, [x17]\n"
-    "ret\n");
-#else
 #error Unsupported runtime host architecture
-#endif
 extern "C" int __cxa_thread_atexit_impl(void (*)(void *), void *, void *);
 extern "C" int shim_tlv_atexit(void (*f)(void *), void *p) {
   return __cxa_thread_atexit_impl(f, p, (void *)&stack_guard);
@@ -2241,7 +1188,6 @@ static void show_address(uintptr_t pc) {
 }
 static void crash(int sig, siginfo_t *info, void *ctx) {
   auto uc = (ucontext_t *)ctx;
-#if defined(__x86_64__)
   fprintf(stderr, "FAULT signal=%d code=%d address=%p rip=", sig, info->si_code,
           info->si_addr);
   show_address(uc->uc_mcontext.gregs[REG_RIP]);
@@ -2253,36 +1199,6 @@ static void crash(int sig, siginfo_t *info, void *ctx) {
           (long long)uc->uc_mcontext.gregs[REG_RBP],
           (long long)uc->uc_mcontext.gregs[REG_RSP]);
   auto sp = (uintptr_t *)uc->uc_mcontext.gregs[REG_RSP];
-#elif defined(__aarch64__)
-  fprintf(stderr, "FAULT signal=%d code=%d address=%p pc=", sig, info->si_code,
-          info->si_addr);
-  show_address(uc->uc_mcontext.pc);
-  fprintf(stderr, "REG x0=%llx x1=%llx x2=%llx x3=%llx x8=%llx x16=%llx x17=%llx fp=%llx sp=%llx lr=",
-          (long long)uc->uc_mcontext.regs[0], (long long)uc->uc_mcontext.regs[1],
-          (long long)uc->uc_mcontext.regs[2], (long long)uc->uc_mcontext.regs[3],
-          (long long)uc->uc_mcontext.regs[8], (long long)uc->uc_mcontext.regs[16],
-          (long long)uc->uc_mcontext.regs[17], (long long)uc->uc_mcontext.regs[29],
-          (long long)uc->uc_mcontext.sp);
-  show_address(uc->uc_mcontext.regs[30]);
-  // Read frame records through procfs so a damaged frame pointer cannot
-  // trigger a second fault while reporting the original failure.
-  const int memory = open("/proc/self/mem", O_RDONLY | O_CLOEXEC);
-  auto frame = uintptr_t(uc->uc_mcontext.regs[29]);
-  const auto stack = uintptr_t(uc->uc_mcontext.sp);
-  for (unsigned depth = 0; memory >= 0 && depth < 20 && frame >= stack &&
-       frame - stack < 4 * 1024 * 1024 && !(frame & 15); ++depth) {
-    uintptr_t record[2];
-    if (pread(memory, record, sizeof(record), frame) != sizeof(record))
-      break;
-    show_address(record[1]);
-    if (record[0] <= frame)
-      break;
-    frame = record[0];
-  }
-  if (memory >= 0)
-    close(memory);
-  auto sp = reinterpret_cast<uintptr_t *>(uc->uc_mcontext.sp);
-#endif
   for (int i = 0; i < 12; ++i)
     for (const auto &[begin, end] : mapped_image_ranges)
       if (sp[i] >= begin && sp[i] < end)
@@ -2312,7 +1228,6 @@ static unsigned char *trampoline() {
 static void *trap(const std::string &n) {
   auto code = trampoline();
   char *name = strdup(n.c_str());
-#if defined(__x86_64__)
   code[0] = 0x48;
   code[1] = 0xbf;
   memcpy(code + 2, &name, 8);
@@ -2322,35 +1237,10 @@ static void *trap(const std::string &n) {
   memcpy(code + 12, &fn, 8);
   code[20] = 0xff;
   code[21] = 0xe0;
-#elif defined(__aarch64__)
-  const uint32_t instructions[] = {0x58000080, 0x580000b0, 0xd61f0200, 0xd503201f};
-  memcpy(code, instructions, sizeof(instructions));
-  memcpy(code + 16, &name, sizeof(name));
-  void *fn = reinterpret_cast<void *>(&missing_symbol);
-  memcpy(code + 24, &fn, sizeof(fn));
-#endif
   __builtin___clear_cache(reinterpret_cast<char *>(code),
                          reinterpret_cast<char *>(code + 32));
   return code;
 }
-#if defined(__aarch64__)
-extern "C" void darwin_arm_return_this();
-asm(".text\n.p2align 2\n.global darwin_arm_return_this\n"
-    "darwin_arm_return_this:\n.cfi_startproc\n"
-    WETYPE_ARM_BTI_ENTRY
-    "stp x0, x30, [sp, #-16]!\n.cfi_def_cfa_offset 16\n.cfi_offset 30, -8\n"
-    "blr x16\nldp x0, x30, [sp], #16\n.cfi_def_cfa_offset 0\nret\n.cfi_endproc\n");
-static void *darwin_constructor(void *target) {
-  auto *code = trampoline();
-  const uint32_t instructions[] = {0x58000090, 0x580000b1, 0xd61f0220, 0xd503201f};
-  memcpy(code, instructions, sizeof(instructions));
-  memcpy(code + 16, &target, sizeof(target));
-  auto *bridge = reinterpret_cast<void *>(&darwin_arm_return_this);
-  memcpy(code + 24, &bridge, sizeof(bridge));
-  __builtin___clear_cache(reinterpret_cast<char *>(code), reinterpret_cast<char *>(code + 32));
-  return code;
-}
-#endif
 struct DispatchSemaphore {
   sem_t value;
 };
@@ -2980,21 +1870,12 @@ static const char *libcpp_path_cstr(const void *path) {
   if (!path)
     return nullptr;
   const auto *bytes = static_cast<const unsigned char *>(path);
-#if defined(__aarch64__)
-  if (bytes[23] & 0x80) {
-    const char *value = nullptr;
-    memcpy(&value, bytes, sizeof(value));
-    return value;
-  }
-  return reinterpret_cast<const char *>(bytes);
-#else
   if (bytes[0] & 1) {
     const char *value = nullptr;
     memcpy(&value, bytes + 16, sizeof(value));
     return value;
   }
   return reinterpret_cast<const char *>(bytes + 1);
-#endif
 }
 static void set_libcpp_error_code(void *errorCode, int value) {
   if (errorCode)
@@ -3127,12 +2008,7 @@ static void shim_uuid_unparse(const unsigned char *value, char *output) {
            value[13], value[14], value[15]);
 }
 static double shim_exp10(double exponent) { return std::pow(10.0, exponent); }
-#include "darwin_arm64.hpp"
 static void *resolve(const std::string &name) {
-#if defined(__aarch64__)
-  if (auto *adapter = resolve_darwin_arm64(name))
-    return adapter;
-#endif
   if (auto symbol = syms.find(name); symbol != syms.end())
     return reinterpret_cast<void *>(symbol->second);
   static std::map<std::string, void *> overrides = {
@@ -3253,15 +2129,6 @@ static void *resolve(const std::string &name) {
       {"__ZNSt3__14__fs10filesystem8__renameERKNS1_4pathES4_PNS_10error_codeE",
        (void *)shim_filesystem_rename},
       {"_fstat$INODE64", (void *)shim_fstat},
-#if defined(__aarch64__)
-      {"_fstat", (void *)shim_fstat},
-      {"_stat", (void *)shim_stat},
-      {"_lstat", (void *)shim_lstat},
-      {"_statfs", (void *)shim_statfs},
-      {"_fstatfs", (void *)shim_fstatfs},
-      {"_readdir", (void *)shim_readdir},
-      {"_readdir_r", (void *)shim_readdir_r},
-#endif
       {"_fstatfs$INODE64", (void *)shim_fstatfs},
       {"_stat$INODE64", (void *)shim_stat},
       {"_statfs$INODE64", (void *)shim_statfs},
@@ -3363,153 +2230,14 @@ struct NativeDictConfig {
 };
 static_assert(sizeof(NativeDict) == 24 && sizeof(NativeDictConfig) == 24);
 static std::deque<std::string> dictionaryPaths;
-static std::array<std::vector<NativeDict>, 3> dictionarySets;
-static std::array<bool, 3> wubiDictionaryAvailable{};
-static int configuredWubiDictionary = -1;
-static bool configure_wubi_dictionary(unsigned solution) {
-  if (solution >= dictionarySets.size())
-    return false;
-  if (configuredWubiDictionary == int(solution))
-    return true;
-  auto &dicts = dictionarySets[solution];
-  NativeDictConfig config{dicts.data(), uint32_t(dicts.size()), 0,
+static std::vector<NativeDict> dictionarySet;
+static bool configure_dictionaries() {
+  NativeDictConfig config{dictionarySet.data(), uint32_t(dictionarySet.size()), 0,
                           user_dictionary_path.c_str()};
-  const bool loaded =
-      ((bool (*)(const NativeDictConfig *))syms.at("_wxime_config_dict"))(&config);
-  if (loaded)
-    configuredWubiDictionary = int(solution);
-  return loaded;
+  return ((bool (*)(const NativeDictConfig *))syms.at("_wxime_config_dict"))(&config);
 }
 #include "service.hpp"
-struct LlmResultItem {
-  const unsigned char *data;
-  uint32_t data_length, pad0;
-  const char *text;
-  uint32_t text_length;
-  int32_t type;
-  uint32_t reserved;
-  bool flag;
-  unsigned char pad2[3];
-};
-static_assert(sizeof(LlmResultItem) == 40);
-struct LlmEvent {
-  int32_t error_code, chat_id, frame;
-  bool is_end;
-  unsigned char pad0[3];
-  LlmResultItem *results;
-  uint32_t result_count, pad1;
-  const unsigned char *cookie;
-  uint32_t cookie_length, pad2;
-  const char *additional;
-  uint32_t additional_length, pad3;
-};
-static_assert(sizeof(LlmEvent) == 64);
-static std::mutex llm_service_mutex;
-static std::vector<unsigned char> llm_service_cookie;
-static unsigned llm_service_events = 0;
-static std::atomic<bool> llm_service_finished{false};
-static void llm_service_callback(LlmEvent event) {
-  bool finished = false;
-  fprintf(stdout, "LLM_EVENT chat=%d frame=%d error=%d end=%d results=%u\n",
-          event.chat_id, event.frame, event.error_code, event.is_end,
-          event.result_count);
-  fprintf(stdout, "LLM_COOKIE bytes=%u\n", event.cookie_length);
-  if (event.cookie_length > 4194304 || (event.cookie_length && !event.cookie) ||
-      event.additional_length > 4194304 ||
-      (event.additional_length && !event.additional))
-    _exit(89);
-  if (event.result_count > 64 || (event.result_count && !event.results))
-    _exit(89);
-  for (unsigned i = 0; i < event.result_count; ++i) {
-    auto &item = event.results[i];
-    if (item.data_length > 1048576 || (!item.data && item.data_length) ||
-        item.text_length > 1048576 || (!item.text && item.text_length))
-      _exit(89);
-    fprintf(stdout, "LLM_DATA index=%u bytes=%u text=%.*s\n", i,
-            item.data_length, int(item.data_length),
-            item.data ? reinterpret_cast<const char *>(item.data) : "");
-    fprintf(stdout, "LLM_RESULT index=%u type=%d text=%.*s\n", i, item.type,
-            int(item.text_length), item.text ? item.text : "");
-    std::string metadata(item.text ? item.text : "", item.text_length);
-    if (metadata.find("\"is_answer_end\":1") != std::string::npos ||
-        metadata.find("\"is_answer_end\":true") != std::string::npos)
-      finished = true;
-  }
-  // is_end terminates this transport frame. A nonempty cookie continues the
-  // answer in a later request, even when the current frame is complete.
-  if (event.is_end && (event.error_code || !event.cookie_length))
-    finished = true;
-  {
-    std::lock_guard lock(llm_service_mutex);
-    llm_service_cookie.assign(event.cookie,
-                              event.cookie ? event.cookie + event.cookie_length
-                                           : event.cookie);
-    ++llm_service_events;
-  }
-  fflush(stdout);
-  // Do not let the main thread exit before the final rendered document has
-  // been flushed by this callback.
-  if (finished)
-    llm_service_finished = true;
-}
-struct LlmSearchParam {
-  const char *text;
-  uint32_t text_length, pad0;
-  const unsigned char *cookie;
-  uint32_t cookie_length;
-  int32_t accept_text_type;
-  uint64_t wechat_ability;
-  int32_t return_key_type, pad1;
-  const char *app_name;
-  uint32_t app_name_length;
-  bool warm_up;
-  unsigned char pad2[3];
-};
-static_assert(sizeof(LlmSearchParam) == 64);
-static void run_llm_service(const char *question) {
-  const char *app = "LINUX";
-  using Search = uint32_t (*)(decltype(&llm_service_callback), LlmSearchParam);
-  auto search = (Search)syms.at("_wxime_cloud_llm_search_without_session");
-  auto invoke = [&](const char *text,
-                    const std::vector<unsigned char> &cookie) {
-    LlmSearchParam parameter{text,
-                             uint32_t(strlen(text)),
-                             0,
-                             cookie.empty() ? nullptr : cookie.data(),
-                             uint32_t(cookie.size()),
-                             1,
-                             0,
-                             0,
-                             0,
-                             app,
-                             uint32_t(strlen(app)),
-                             false,
-                             {}};
-    return search(llm_service_callback, parameter);
-  };
-  uint32_t request = invoke(question, {});
-  fprintf(stdout, "LLM_REQUEST id=%u\n", request);
-  fflush(stdout);
-  unsigned handled = 0;
-  for (unsigned tick = 0; tick < 600 && !llm_service_finished; ++tick) {
-    std::vector<unsigned char> cookie;
-    {
-      std::lock_guard lock(llm_service_mutex);
-      if (llm_service_events > handled) {
-        handled = llm_service_events;
-        cookie = llm_service_cookie;
-      }
-    }
-    if (!cookie.empty()) {
-      request = invoke("", cookie);
-      fprintf(stdout, "LLM_CONTINUE id=%u frame=%u\n", request, handled);
-      fflush(stdout);
-    }
-    usleep(50000);
-  }
-}
 static std::vector<unsigned char> ehframe;
-static std::vector<std::pair<uintptr_t, size_t>> nativeEhFrames;
 static void emit32(std::vector<unsigned char> &b, uint32_t n) {
   for (int i = 0; i < 4; i++)
     b.push_back(n >> (8 * i));
@@ -3535,21 +2263,13 @@ static void setup_unwind(const std::vector<std::string> &entries) {
   std::vector<unsigned char> cie;
   emit32(cie, 0);
   constexpr int returnRegister =
-#if defined(__aarch64__)
-      30;
-#else
       16;
-#endif
   for (auto c : {1, 'z' + 0, 'P' + 0, 'L' + 0, 'R' + 0, 0, 1, 0x78,
                  returnRegister, 11, 0})
     cie.push_back(c);
   emit64(cie, (uintptr_t)dlsym(RTLD_DEFAULT, "__gxx_personality_v0"));
   cie.insert(cie.end(), {0, 0});
-#if defined(__aarch64__)
-  cie.insert(cie.end(), {0x0c, 31, 0, 0x08, 30});
-#else
   cie.insert(cie.end(), {0x0c, 7, 8, 0x90, 1});
-#endif
   record(cie);
   const unsigned regs[] = {0, 3, 12, 13, 14, 15, 6};
   for (auto &line : entries) {
@@ -3563,31 +2283,6 @@ static void setup_unwind(const std::vector<std::string> &entries) {
     emit64(b, len);
     b.push_back(8);
     emit64(b, lsda);
-#if defined(__aarch64__)
-    const auto mode = (enc >> 24) & 15;
-    b.push_back(0x0c);
-    b.push_back(mode == 4 ? 29 : 31);
-    uleb(b, mode == 4 ? 16 : ((enc >> 12) & 0xfff) * 16);
-    if (mode == 4)
-      b.insert(b.end(), {0x9d, 2, 0x9e, 1});
-    unsigned saved = mode == 4 ? 3 : 1;
-    for (unsigned pair = 0; pair < 9; ++pair) {
-      const unsigned bit = pair < 5 ? pair : pair + 3;
-      if (!(enc & (1ULL << bit)))
-        continue;
-      const unsigned reg = pair < 5 ? 19 + pair * 2 : 72 + (pair - 5) * 2;
-      for (unsigned half = 0; half < 2; ++half) {
-        if (reg + half < 64)
-          b.push_back(0x80 | (reg + half));
-        else {
-          b.push_back(0x05);
-          uleb(b, reg + half);
-        }
-        uleb(b, saved + half);
-      }
-      saved += 2;
-    }
-#else
     b.insert(b.end(), {0x0c, 6, 16, 0x86, 2});
     unsigned offset = (enc >> 16) & 255;
     for (unsigned i = 0; i < 5; i++) {
@@ -3597,7 +2292,6 @@ static void setup_unwind(const std::vector<std::string> &entries) {
         uleb(b, offset + 2 - i);
       }
     }
-#endif
     record(b);
   }
   emit32(ehframe, 0);
@@ -3607,26 +2301,15 @@ static void setup_unwind(const std::vector<std::string> &entries) {
     _exit(86);
   }
   fn(ehframe.data());
-  for (const auto &[address, size] : nativeEhFrames) {
-    if (size >= 4 && *reinterpret_cast<const uint32_t *>(address + size - 4) == 0)
-      fn(reinterpret_cast<void *>(address));
-  }
   fprintf(stderr, "UNWIND registered %zu compact frame entries\n", entries.size());
 }
 int main(int argc, char **argv) {
-  if (argc != 3 && argc != 4) {
-    fprintf(stderr, "usage: host PREPARED_DIR MODE [ASCII_PINYIN]\n");
+  if (argc != 3) {
+    fprintf(stderr, "usage: host PREPARED_DIR MODE\n");
     return 2;
   }
-  host_executable = argv[0];
-  if (!host_executable.empty() && host_executable.front() != '/') {
-    char path[4096];
-    const auto length = readlink("/proc/self/exe", path, sizeof(path) - 1);
-    if (length > 0)
-      host_executable.assign(path, length);
-  }
   if (!strcmp(argv[2], "cpu-check"))
-    return original_cpu_supported(!strcmp(argv[1], "voice")) ? 0 : 78;
+    return original_cpu_supported() ? 0 : 78;
   if (const char *workspace = getenv("WETYPE_WORKSPACE")) {
     std::error_code error;
     const auto path = std::filesystem::canonical(workspace, error);
@@ -3637,21 +2320,10 @@ int main(int argc, char **argv) {
     workspace_root = path.string();
     user_dictionary_path = workspace_root + "/userDict";
   }
-  const bool mappingOnly = !strcmp(argv[2], "version") ||
-                           !strcmp(argv[2], "module-map");
-  if (!select_execution_provider(argc, argv))
-    return 78;
-  service_mode = !strcmp(argv[2], "serve") ||
-                 !strcmp(argv[2], "voice-service") ||
-                 !strcmp(argv[2], "flurry-server") ||
-                 !strcmp(argv[2], "flurry-wxp2p-server") ||
-                 !strcmp(argv[2], "wxp2p-probe");
-  if (!service_mode) {
-    const bool long_operation =
-        !strcmp(argv[2], "llm-service") || !strcmp(argv[2], "flurry-loopback");
-    const unsigned limit = long_operation ? 45 : 15;
-    alarm(getenv("WETYPE_QEMU_WRAPPED") ? limit * 3 : limit);
-  }
+  const bool mappingOnly = !strcmp(argv[2], "version");
+  service_mode = !strcmp(argv[2], "serve");
+  if (!service_mode)
+    alarm(15);
   initialize_rune_locale();
   setvbuf(stderr, nullptr, _IONBF, 0);
   struct sigaction sa{};
@@ -3666,12 +2338,6 @@ int main(int argc, char **argv) {
   const auto privateCxx = support_dir + "/abi/lib/libc++.so.1";
   if (access(privateCxx.c_str(), R_OK) == 0)
     active_libcxx_path = privateCxx;
-#if defined(__aarch64__)
-  if (!mappingOnly && access(privateCxx.c_str(), R_OK)) {
-    fputs("the private ARM64 libc++ compatibility library is missing\n", stderr);
-    return 78;
-  }
-#endif
   if (!dlopen(active_libcxx_path.c_str(), RTLD_NOW | RTLD_GLOBAL) ||
       !dlopen("libc++abi.so.1", RTLD_NOW | RTLD_GLOBAL)) {
     fputs(dlerror(), stderr);
@@ -3717,30 +2383,10 @@ int main(int argc, char **argv) {
     wire::boolean(report.get(), "wss", flags & 2);
     wire::boolean(report.get(), "ipv6", flags & 4);
     const bool nativeInput = original_cpu_supported();
-    const bool nativeVoice = original_cpu_supported(true);
     wire::boolean(report.get(), "native_cpu_supported", nativeInput);
-    wire::boolean(report.get(), "native_voice_cpu_supported", nativeVoice);
-    const char *configuredProvider = getenv("WETYPE_ENGINE_PROVIDER");
-    const std::string selection =
-        configuredProvider && *configuredProvider ? configuredProvider : "auto";
-    const bool wrapped = getenv("WETYPE_QEMU_WRAPPED");
-    const bool forceQemu = wrapped || selection == "qemu";
-    const bool qemuInput = forceQemu || (selection == "auto" && !nativeInput);
-    const bool qemuVoice = forceQemu || (selection == "auto" && !nativeVoice);
-    const bool emulatorReady =
-        wrapped ? nativeInput && nativeVoice
-                : ((qemuInput || qemuVoice) &&
-                   compatibility_ready(compatibility_executable()));
-    wire::put(report.get(), "execution_provider",
-              std::string(qemuInput ? "qemu" : "native"));
-    wire::put(report.get(), "voice_execution_provider",
-              std::string(qemuVoice ? "qemu" : "native"));
-    wire::put(report.get(), "architecture",
-              std::string(execution_architecture));
-    wire::boolean(report.get(), "execution_ready",
-                  qemuInput ? emulatorReady : nativeInput);
-    wire::boolean(report.get(), "voice_execution_ready",
-                  qemuVoice ? emulatorReady : nativeVoice);
+    wire::put(report.get(), "execution_provider", std::string("native"));
+    wire::put(report.get(), "architecture", std::string("x86_64"));
+    wire::boolean(report.get(), "execution_ready", nativeInput);
     wire::put(report.get(), "address_policy",
               std::string("happy-eyeballs-200ms-with-ipv4-retry"));
     puts(wire::dump(report.get()).c_str());
@@ -3788,11 +2434,7 @@ int main(int argc, char **argv) {
       return false;
     uint32_t moduleHeader[8]{};
     constexpr uint32_t hostCpu =
-#if defined(__aarch64__)
-        0x0100000c;
-#else
         0x01000007;
-#endif
     if (pread(module, moduleHeader, sizeof(moduleHeader), 0) !=
             ssize_t(sizeof(moduleHeader)) || moduleHeader[0] != 0xfeedfacf ||
         moduleHeader[1] != hostCpu) {
@@ -3952,68 +2594,11 @@ int main(int argc, char **argv) {
           tls.descriptors = address;
           tls.descriptorBytes = size;
         }
-#if defined(__aarch64__)
-        if (name == "__eh_frame")
-          nativeEhFrames.emplace_back(address, size);
-#endif
         if (name == "__thread_bss") {
           if (!tls.data)
             tls.data = address;
           tls.end = std::max(tls.end, address + size);
         }
-      }
-    }
-    // Older prepared runtimes omitted the app's plain C voice wrappers from
-    // the manifest. Discover them in the existing, pinned thin Mach-O so an
-    // upgrade does not require replacing the user's working runtime.
-    if (mode == "voice-service" && !syms.count("_voice_engine_create")) {
-      uint32_t header[8]{};
-      struct stat info{};
-      if (fstat(module, &info) || pread(module, header, sizeof(header), 0) !=
-                                    ssize_t(sizeof(header)) ||
-          header[0] != 0xfeedfacf || header[4] > 4096)
-        return false;
-      off_t position = sizeof(header);
-      for (unsigned i = 0; i < header[4]; ++i) {
-        uint32_t command[6]{};
-        if (pread(module, command, sizeof(command), position) !=
-                ssize_t(sizeof(command)) || command[1] < 8 ||
-            command[1] > 16777216 || position + command[1] > info.st_size)
-          return false;
-        if (command[0] == 2) {
-          struct Symbol {
-            uint32_t name;
-            uint8_t type, section;
-            uint16_t description;
-            uint64_t address;
-          };
-          if (command[3] > 1000000 || command[5] > 67108864 ||
-              uint64_t(command[2]) + uint64_t(command[3]) * sizeof(Symbol) >
-                  uint64_t(info.st_size) ||
-              uint64_t(command[4]) + command[5] > uint64_t(info.st_size))
-            return false;
-          std::vector<Symbol> symbols(command[3]);
-          std::string names(command[5], '\0');
-          if (pread(module, symbols.data(), symbols.size() * sizeof(Symbol),
-                    command[2]) != ssize_t(symbols.size() * sizeof(Symbol)) ||
-              pread(module, names.data(), names.size(), command[4]) !=
-                  ssize_t(names.size()))
-            return false;
-          for (const auto &symbol : symbols) {
-            if (!symbol.address || symbol.name >= names.size())
-              continue;
-            const auto end = names.find('\0', symbol.name);
-            if (end == std::string::npos)
-              continue;
-            const auto name = names.substr(symbol.name, end - symbol.name);
-            if (name.compare(0, 14, "_voice_engine_") == 0) {
-              syms[name] = symbol.address;
-              address_names.emplace_back(symbol.address, name);
-            }
-          }
-          break;
-        }
-        position += command[1];
       }
     }
     if (tls.descriptorBytes) {
@@ -4026,9 +2611,6 @@ int main(int argc, char **argv) {
     close(module);
     return true;
   };
-  if (const char *auxiliary = getenv("WETYPE_AUX_RUNTIME");
-      auxiliary && *auxiliary && !loadModule(auxiliary))
-    return 2;
   if (!loadModule(dir))
     return 2;
   std::map<std::string, void *> cache;
@@ -4047,16 +2629,8 @@ int main(int argc, char **argv) {
       p = resolve(n);
       if (!p && !absent_platform_class(n)) {
         ++unresolved;
-        if (mode == "module-map")
-          fprintf(stderr, "UNRESOLVED %s\n", n.c_str());
         p = trap(n);
       }
-#if defined(__aarch64__)
-      if (n.rfind("__ZNSt", 0) == 0 &&
-          (n.find("C1E") != std::string::npos || n.find("C2E") != std::string::npos ||
-           n.find("D1E") != std::string::npos || n.find("D2E") != std::string::npos))
-        p = darwin_constructor(p);
-#endif
       cache[n] = p;
     }
     *(uintptr_t *)a = (uintptr_t)p + add;
@@ -4065,37 +2639,6 @@ int main(int argc, char **argv) {
     return 2;
   fprintf(stderr, "MAPPED imports=%zu unresolved=%u tls=%lu\n", cache.size(),
           unresolved, tls_images.empty() ? size_t(0) : size_t(tls_images.back().end - tls_images.back().data));
-  if (mode == "module-map")
-    return 0;
-  if (mode == "module-run" || mode == "wxp2p-probe" ||
-      mode == "flurry-wxp2p-server" || mode == "flurry-credentials" ||
-      mode == "flurry-loopback" || mode == "flurry-server") {
-    setup_unwind(unwinds);
-    for (auto &[addr, name] : ctors) {
-      if (getenv("WETYPE_HOST_DEBUG"))
-        fprintf(stderr, "MODULE_CTOR %lx %s\n", addr, name.c_str());
-      ((void (*)())addr)();
-    }
-    fprintf(stderr, "MODULE_CONSTRUCTORS_RETURNED count=%zu\n", ctors.size());
-    if (mode == "module-run")
-      return 0;
-    if (mode == "wxp2p-probe")
-      return run_wxp2p_probe();
-    using Generate = void (*)(
-        void *, void (*)(void *, const FlurryLocalCredentials *, const char *));
-    ((Generate)syms.at("__ZN6flurry6Flurry23GenerateGrpcCredentialsEPvPFvS1_"
-                       "PKNS_20GrpcLocalCredentialsEPKcE"))(
-        nullptr, flurry_credentials_callback);
-    if (!flurry_credentials_ready)
-      return 2;
-    if (mode == "flurry-wxp2p-server")
-      return run_flurry_wxp2p_server();
-    if (mode == "flurry-loopback")
-      _exit(run_flurry_loopback_test() ? 0 : 2);
-    if (mode == "flurry-server")
-      return run_flurry_server();
-    return 0;
-  }
   fprintf(stderr, "VERSION %s\n",
           ((const char *(*)())syms.at("_wxime_get_version"))());
   if (mode == "version")
@@ -4124,18 +2667,14 @@ int main(int argc, char **argv) {
     --firstCore;
   for (auto current = ctors.begin(); current != ctors.end(); ++current) {
     const auto &[addr, name] = *current;
-    const bool voiceLogger = mode == "voice-service" &&
-                             name.find("wx_zhiling_tlogger") != std::string::npos;
-    if (!voiceLogger && (current < firstCore || current > lastCore))
+    if (current < firstCore || current > lastCore)
       continue;
     if (verbose_host)
       fprintf(stderr, "CTOR %lx %s\n", addr, name.c_str());
     ((void (*)())addr)();
   }
   fprintf(stderr, "CORE_CONSTRUCTORS_RETURNED\n");
-  if (mode == "voice-service")
-    setenv("WETYPE_VOICE_STREAM", "1", 1);
-  if (mode == "business-service" || mode == "voice-service")
+  if (mode == "business-service")
     business_service();
   // Version-pinned wxime initialization ABI.
   alignas(16) unsigned char config[1024]{};
@@ -4176,12 +2715,6 @@ int main(int argc, char **argv) {
     _exit(87);
   }
   fprintf(stderr, "WXIME_INITIALIZE_RETURNED (not candidate proof)\n");
-  if (mode == "llm-service")
-    network_login_service(false);
-  if (mode == "llm-service") {
-    run_llm_service(argc == 4 ? argv[3] : "用一句话介绍Linux");
-    _exit(0);
-  }
   if (mode == "serve" && getenv("WETYPE_NETWORK_LIVE"))
     network_login_service(false, false, false);
   std::ifstream dictfile(dir + "/dicts.txt");
@@ -4192,20 +2725,14 @@ int main(int argc, char **argv) {
     s >> id >> version >> name;
     if (name.empty())
       continue;
+    if (id == 524291 && name != "swbd86.bin")
+      continue;
     dictionaryPaths.push_back(dir + "/resources/" + name);
-    static const std::array<std::string, 3> wubiNames{
-        "swbd86.bin", "swbd98.bin", "swbdnc.bin"};
-    for (unsigned solution = 0; solution < dictionarySets.size(); ++solution) {
-      if (id == 524291 && name != wubiNames[solution])
-        continue;
-      if (id == 524291)
-        wubiDictionaryAvailable[solution] = true;
-      dictionarySets[solution].push_back(
-          {nullptr, dictionaryPaths.back().c_str(), id, version});
-    }
+    dictionarySet.push_back(
+        {nullptr, dictionaryPaths.back().c_str(), id, version});
   }
-  fprintf(stderr, "CALL wxime_config_dict count=%zu\n", dictionarySets[0].size());
-  bool loaded = configure_wubi_dictionary(0);
+  fprintf(stderr, "CALL wxime_config_dict count=%zu\n", dictionarySet.size());
+  bool loaded = configure_dictionaries();
   fprintf(stderr, "WXIME_CONFIG_DICT_RETURNED %d\n", loaded);
   if (!loaded)
     _exit(88);
