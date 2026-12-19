@@ -111,99 +111,11 @@ bool load_macho_module(const std::string &moduleDir, LoadedModuleData &out) {
     close(module);
     return false;
   }
-  // Darwin segments are 16 KiB aligned on ARM64. Some Linux kernels use
-  // 64 KiB pages, where adjacent segments can share one native page and a
-  // file mapping cannot represent their independent offsets. Copy that
-  // image once and combine protections only on the shared boundary pages.
-  const size_t page = size_t(sysconf(_SC_PAGESIZE));
-  bool copiedImage = false;
-  if (page > 4096) {
-    struct Segment {
-      uintptr_t address, size, offset, length;
-      int protection;
-    };
-    std::vector<Segment> segments;
-    std::string row;
-    uintptr_t first = UINTPTR_MAX, last = 0;
-    while (std::getline(manifest, row)) {
-      std::istringstream input(row);
-      std::string tag, name;
-      Segment segment{};
-      input >> tag;
-      if (tag != "SEG")
-        continue;
-      input >> std::hex >> segment.address >> segment.size >> segment.offset >>
-          segment.length >> std::dec >> segment.protection >> name;
-      if (name == "__LINKEDIT")
-        continue;
-      if (segment.address % page || segment.offset % page ||
-          segment.length % page)
-        copiedImage = true;
-      first = std::min(first, segment.address & ~(page - 1));
-      last = std::max(last,
-                      (segment.address + segment.size + page - 1) & ~(page - 1));
-      segments.push_back(segment);
-    }
-    manifest.clear();
-    manifest.seekg(0);
-    if (copiedImage) {
-      if (last <= first || last - first > 1024ULL * 1024 * 1024) {
-        close(module);
-        return false;
-      }
-      void *image =
-          mmap(reinterpret_cast<void *>(first), last - first,
-               PROT_READ | PROT_WRITE,
-               MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
-      if (image == MAP_FAILED) {
-        perror("map image on native pages");
-        close(module);
-        return false;
-      }
-      mapped_image_ranges.emplace_back(first, last);
-      std::vector<int> protections((last - first) / page, PROT_NONE);
-      for (const auto &segment : segments) {
-        size_t done = 0;
-        while (done < segment.length) {
-          ssize_t n = pread(module,
-                            reinterpret_cast<void *>(segment.address + done),
-                            segment.length - done, segment.offset + done);
-          if (n < 0 && errno == EINTR)
-            continue;
-          if (n <= 0) {
-            close(module);
-            return false;
-          }
-          done += size_t(n);
-        }
-        const int flags = (segment.protection & 4) ? PROT_READ | PROT_EXEC
-                                                   : PROT_READ | PROT_WRITE;
-        const auto end =
-            (segment.address + segment.size + page - 1) & ~(page - 1);
-        for (auto address = segment.address & ~(page - 1); address < end;
-             address += page)
-          protections[(address - first) / page] |= flags;
-      }
-      for (size_t start = 0, end; start < protections.size(); start = end) {
-        for (end = start + 1;
-             end < protections.size() && protections[end] == protections[start];
-             ++end) {
-        }
-        if (mprotect(reinterpret_cast<void *>(first + start * page),
-                     (end - start) * page, protections[start])) {
-          close(module);
-          return false;
-        }
-      }
-    }
-  }
   while (std::getline(manifest, line)) {
     std::istringstream stream(line);
     std::string type;
     stream >> type;
     if (type == "SEG") {
-      if (copiedImage)
-        continue;
       uintptr_t address, size, offset, length;
       int protection;
       std::string name;
@@ -238,10 +150,6 @@ bool load_macho_module(const std::string &moduleDir, LoadedModuleData &out) {
       }
     } else if (type == "BIND") {
       out.binds.push_back(line);
-    } else if (type == "REBASE") {
-      uintptr_t address, slide;
-      stream >> std::hex >> address >> slide;
-      *reinterpret_cast<uintptr_t *>(address) += slide;
     } else if (type == "OWN") {
       uintptr_t address, value;
       long addend;
