@@ -28,6 +28,49 @@
 
 目标环境：Linux x86-64（需 CPU 支持 AVX + AES-NI/AVX2）、Fcitx5 `>= 5.1`、`clang++`/`libc++`、Qt6 `Gui`（仅用于跨设备剪贴板助手 `wetypex-clipboard-set`）、`bwrap`、`wl-clipboard`。
 
+### 容器构建 RPM（Fedora 45 基线，推荐）
+
+仓库自带 `Containerfile`、`packaging/wetypex-slim.spec` 与容器管理脚本，默认使用 `podman`（也可设置 `CONTAINER_ENGINE=docker`）：
+
+```bash
+# 首次运行：构建带全部 BuildRequires 的镜像，创建持久容器并构建 RPM
+./packaging/container.sh rpm
+
+# 后续构建：直接复用持久容器与镜像，不再安装依赖
+./packaging/container.sh rpm
+```
+
+产物输出到 `dist/rpm/`（主包、`-debuginfo`、`-debugsource` 与 `.src.rpm`）。需要安装时执行：
+
+```bash
+sudo dnf install ./dist/rpm/wetypex-slim-*.x86_64.rpm
+```
+
+常用容器管理命令：
+
+```bash
+# 进入持久构建容器（工作目录为挂载的仓库 /workspace）
+./packaging/container.sh shell
+
+# 在持久容器内执行任意命令
+./packaging/container.sh exec -- rpmbuild --version
+
+# 修改 spec 的 BuildRequires 后重建镜像并重建容器
+./packaging/container.sh --refresh-image rpm
+
+# 查看状态 / 停止 / 删除持久容器（保留镜像）
+./packaging/container.sh status
+./packaging/container.sh stop
+./packaging/container.sh reset
+
+# 同时删除持久容器和构建镜像
+./packaging/container.sh reset --all
+```
+
+持久容器名为 `wetypex-slim-builder`，构建镜像为 `localhost/wetypex-slim-builder:fedora45`。RPM 规范文件会校验 `CMakeLists.txt` 与 `packaging/wetypex-slim.spec` 中的版本号一致；升级版本时请同步修改两处。
+
+### 直接编译（宿主机或已安装依赖的环境）
+
 以 Fedora 为例安装依赖：
 
 ```bash
