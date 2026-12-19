@@ -59,7 +59,18 @@ add_executable(fcitx5-wetypex-clipboard-set src/clipboard/main.cpp)
 target_link_libraries(fcitx5-wetypex-clipboard-set PRIVATE Qt6::Gui PkgConfig::WETYPE_WAYLAND)
 
 # Original engine compatibility host (requires libkqueue for _kqueue/_kevent imports)
-add_executable(wetypex-engine-host src/backend/macos_host.cpp)
+add_executable(wetypex-engine-host
+  src/backend/macos_host.cpp
+  src/backend/host_state.cpp
+  src/backend/darwin_runtime.cpp
+  src/backend/darwin_sync.cpp
+  src/backend/darwin_fs.cpp
+  src/backend/darwin_net.cpp
+  src/backend/darwin_resolve.cpp
+  src/backend/macho_loader.cpp
+  src/backend/business_services.cpp
+  src/backend/service_session.cpp
+  src/backend/service_loop.cpp)
 add_dependencies(wetypex-engine-host kqueue)
 target_link_libraries(wetypex-engine-host PRIVATE PkgConfig::JSONC Threads::Threads ${CMAKE_DL_LIBS})
 target_compile_options(wetypex-engine-host PRIVATE -Wall -Wextra)

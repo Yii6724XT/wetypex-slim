@@ -2,6 +2,7 @@
 // keyboard input, so settings never race the original dictionary
 // implementation.
 #pragma once
+#include "host_state.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cstdint>
