@@ -100,6 +100,23 @@ def format_func_switch(mask: int) -> str:
     return "、".join(parts) if parts else "全部关闭"
 
 
+def sync_switch_rows(mask: int) -> list[tuple[str, str]]:
+    return [
+        ("跨设备剪贴板", format_bool(bool(mask & 1), "开启", "关闭")),
+        ("常用语同步", format_bool(bool(mask & 2), "开启", "关闭")),
+        ("个人词库同步", format_bool(bool(mask & 4), "开启", "关闭")),
+    ]
+
+
+def format_sync_switches_inline(mask: int) -> str:
+    items = [
+        ("剪贴板", bool(mask & 1)),
+        ("常用语", bool(mask & 2)),
+        ("词库", bool(mask & 4)),
+    ]
+    return "  ".join(f"{name}:{format_bool(enabled, '开启', '关闭')}" for name, enabled in items)
+
+
 def format_platform(platform_id: int) -> str:
     return {
         1: "Android",
@@ -107,6 +124,7 @@ def format_platform(platform_id: int) -> str:
         3: "Windows",
         4: "macOS",
         5: "macOS / Linux",
+        6: "Windows",
     }.get(platform_id, f"未知 ({platform_id})")
 
 

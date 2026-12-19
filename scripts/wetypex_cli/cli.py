@@ -107,7 +107,7 @@ def _cmd_status(args) -> int:
         ("跨设备账户", acct_status),
     ]
     if group_id > 0:
-        rows.append(("已启用同步项", ui.format_func_switch(func_switch)))
+        rows.append(("同步开关", ui.format_sync_switches_inline(func_switch)))
     rows.extend([
         ("配置文件", str(paths.config_path())),
         ("数据目录", str(paths.data_root())),
@@ -186,19 +186,27 @@ def _cmd_account_status(args) -> int:
     if not info["ok"]:
         ui.print_error(f"获取设备组失败 (传输错误 {info['error']}，服务错误 {info['service_error']})")
         return 1
-    ui.print_section("跨设备账户与设备组")
+    ui.print_section("跨设备账户")
     group_id = info["group_id"]
-    rows = [
-        ("本机 UIN", str(info["self_uin"] or "-")),
-        ("设备组 ID", str(group_id) if group_id else ui.dim("未关联任何设备组")),
-    ]
+    self_uin = info["self_uin"]
+    ui.print_kv([
+        ("配对状态", ui.ok_text(f"已关联 (设备组 {group_id})") if group_id else ui.dim("未关联任何设备组")),
+        ("本机 UIN", str(self_uin or "-")),
+    ])
+
     if group_id:
-        rows.extend([
-            ("功能开关", f"{ui.format_func_switch(info['func_switch'])} (掩码 {info['func_switch']})"),
-            ("剪贴板版本", str(info["clipboard_version"])),
-            ("常用语版本", str(info["hotword_version"])),
-        ])
-    ui.print_kv(rows)
+        print()
+        ui.print_section("同步开关")
+        ui.print_kv(ui.sync_switch_rows(info["func_switch"]))
+
+        if args.verbose:
+            print()
+            ui.print_section("同步游标（调试）")
+            ui.print_kv([
+                ("原始功能掩码", str(info["func_switch"])),
+                ("剪贴板游标", str(info["clipboard_version"])),
+                ("常用语游标", str(info["hotword_version"])),
+            ])
 
     devices = info.get("devices") or []
     if devices:
@@ -207,7 +215,7 @@ def _cmd_account_status(args) -> int:
         table_rows = [
             [
                 str(dev.get("uin", "-")),
-                str(dev.get("name", "-")),
+                f"{dev.get('name', '-')}{' (本机)' if self_uin and int(dev.get('uin', 0) or 0) == int(self_uin) else ''}",
                 ui.format_platform(int(dev.get("platform", 0) or 0)),
                 str(dev.get("client_version", "-")),
                 ui.format_timestamp(int(dev.get("bind_time", 0) or 0)),
@@ -314,11 +322,8 @@ def _cmd_account_features(args) -> int:
         ui.print_json(result)
         return 0 if result["ok"] else 1
     if result["ok"]:
-        print(ui.ok_text("已更新设备组同步功能开关。"))
-        ui.print_kv([
-            ("设备组 ID", str(group_id)),
-            ("当前启用", ui.format_func_switch(mask)),
-        ])
+        print(ui.ok_text(f"已更新设备组 {group_id} 的同步开关："))
+        ui.print_kv(ui.sync_switch_rows(mask))
         return 0
     ui.print_error(f"更新失败 (传输错误 {result['error']}，服务错误 {result['service_error']})")
     return 1
@@ -447,6 +452,7 @@ def build_parser() -> _ChineseArgumentParser:
     ac_sub.required = True
 
     p_ac_status = ac_sub.add_parser("status", help="查看设备组、已绑定设备与功能开关")
+    p_ac_status.add_argument("-v", "--verbose", action="store_true", help="显示底层同步游标与原始功能掩码")
     p_ac_status.add_argument("--clipboard-version", type=int, default=0, metavar="版本", help="指定剪贴板同步游标")
     p_ac_status.add_argument("--json", action="store_true", help="以 JSON 格式输出")
     p_ac_status.set_defaults(func=_cmd_account_status)
