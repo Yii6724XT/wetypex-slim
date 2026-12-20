@@ -110,11 +110,11 @@ target_compile_options(wetypex-frontend PRIVATE -Wall -Wextra)
 
 # Fcitx5 input method plugin (C++20 for Fcitx5 >= 5.1)
 add_library(wetypex MODULE
-  src/plugin/settings_store.cpp
-  src/plugin/wetype_backend.cpp
-  src/plugin/wetype_ui.cpp
-  src/plugin/wetype_engine.cpp
-  src/plugin/wetype_keys.cpp)
+  src/fcitx5/settings_bridge.cpp
+  src/fcitx5/wetype_backend.cpp
+  src/fcitx5/wetype_ui.cpp
+  src/fcitx5/wetype_engine.cpp
+  src/fcitx5/wetype_keys.cpp)
 set_target_properties(wetypex PROPERTIES PREFIX "" CXX_STANDARD 20)
 target_link_libraries(wetypex PRIVATE wetypex-frontend Fcitx5::Core Fcitx5::Config Fcitx5::Utils
   PkgConfig::JSONC)

@@ -1,5 +1,5 @@
 #include "../frontend/punctuation.hpp"
-#include "settings_store.hpp"
+#include "settings_bridge.hpp"
 #include "wetype.hpp"
 #include <algorithm>
 #include <fcitx-utils/capabilityflags.h>

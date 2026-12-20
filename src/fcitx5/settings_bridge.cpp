@@ -1,4 +1,4 @@
-#include "settings_store.hpp"
+#include "settings_bridge.hpp"
 #include <fcitx-utils/key.h>
 #include <string>
 

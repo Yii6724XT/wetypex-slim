@@ -2,7 +2,7 @@
 #include "../common/json.hpp"
 #include "../frontend/backend_client.hpp"
 #include "config.hpp"
-#include "settings_store.hpp"
+#include "settings_bridge.hpp"
 #include "wetype_state.hpp"
 #include <fcitx-utils/event.h>
 #include <fcitx/candidatelist.h>
