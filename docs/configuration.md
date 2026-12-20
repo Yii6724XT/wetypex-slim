@@ -1,6 +1,6 @@
 # 配置与命令行参考
 
-WeTypeX-Slim 不提供独立图形设置窗口，所有输入法选项统一通过 **`fcitx5-configtool`** 管理，并自动同步保存到 `~/.config/wetypex-slim/config.json`。
+WeTypeX-Slim 不提供独立图形设置窗口，所有输入法选项统一通过 **`fcitx5-configtool`** 或交互式终端面板（直接运行 **`wetypex`**，或 `wetypex tui` / `wetypex config`）管理，并自动同步保存到 `~/.config/wetypex-slim/config.json`。
 
 ## 配置项一览（对应 `fcitx5-configtool`）
 

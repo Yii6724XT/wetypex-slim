@@ -4,7 +4,7 @@ import pathlib
 import sys
 import time
 
-from . import account, config, ipc, paths, runtime, ui
+from . import account, config, ipc, paths, runtime, tui, ui
 
 
 class _ChineseArgumentParser(argparse.ArgumentParser):
@@ -476,14 +476,27 @@ def _cmd_config_reset(args) -> int:
     return 0
 
 
+def _cmd_tui(args) -> int:
+    return tui.run_tui(initial_tab=args.tab)
+
+
 def build_parser() -> _ChineseArgumentParser:
     parser = _ChineseArgumentParser(
         prog="wetypex",
-        description="WeTypeX (wetypex-slim) 命令行管理工具",
+        description="WeTypeX (wetypex-slim) 管理工具（无参数运行打开交互式 TUI）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     top = parser.add_subparsers(title="命令", dest="command", metavar="<命令>")
-    top.required = True
+    top.required = False
+
+    p_tui = top.add_parser("tui", help="打开交互式终端管理面板", description="使用 curses TUI 管理配置、常用语、账户同步与运行时")
+    p_tui.add_argument(
+        "--tab",
+        choices=("settings", "hotwords", "account", "status"),
+        default="settings",
+        help="启动时打开的页签",
+    )
+    p_tui.set_defaults(func=_cmd_tui)
 
     p_status = top.add_parser("status", help="总览运行时、后端、网络桥与账户状态", description="总览 WeTypeX 当前运行状态")
     p_status.add_argument("--online", action="store_true", help="同时联网查询最新设备组状态")
@@ -575,9 +588,9 @@ def build_parser() -> _ChineseArgumentParser:
     p_hw_del.add_argument("--json", action="store_true", help="以 JSON 格式输出")
     p_hw_del.set_defaults(func=_cmd_hotword_del)
 
-    p_cfg = top.add_parser("config", help="查看或修改输入法配置", description="管理 ~/.config/wetypex-slim/config.json")
+    p_cfg = top.add_parser("config", help="查看或修改输入法配置（无子命令打开 TUI 设置页）", description="管理 ~/.config/wetypex-slim/config.json")
     cfg_sub = p_cfg.add_subparsers(title="子命令", dest="subcommand", metavar="<子命令>")
-    cfg_sub.required = True
+    cfg_sub.required = False
 
     p_cfg_list = cfg_sub.add_parser("list", help="列出全部配置项")
     p_cfg_list.add_argument("--json", action="store_true", help="以 JSON 格式输出")
@@ -605,6 +618,15 @@ def build_parser() -> _ChineseArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command is None:
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            return tui.run_tui(initial_tab="settings")
+        parser.print_help(sys.stderr)
+        return 2
+    if args.command == "config" and args.subcommand is None:
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            return tui.run_tui(initial_tab="settings")
+        return _cmd_config_list(argparse.Namespace(json=False))
     try:
         return int(args.func(args))
     except KeyboardInterrupt:
