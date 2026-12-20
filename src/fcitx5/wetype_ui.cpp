@@ -65,24 +65,7 @@ void WeType::panel(InputContext *ic, State *s) {
   const bool inlinePreedit = inlinePreeditEnabled(ic);
   const bool pendingSpelling =
       !s->preedit.empty() && s->inputSeq > s->applied && !backend_.failed();
-  const auto candidates = ic->inputPanel().candidateList();
-  const bool keepCandidates =
-      pendingSpelling && candidates && candidates->size();
-  if (keepCandidates) {
-    s->initialPanelDeadline = 0;
-    if (inlinePreedit) {
-      const bool nativeSpelling = !s->displayPreedit.empty();
-      const auto &spelling = nativeSpelling ? s->displayPreedit : s->preedit;
-      Text text(spelling);
-      text.setCursor(std::min(spelling.size(),
-                              nativeSpelling ? s->displayCursor : s->cursor));
-      ic->inputPanel().setClientPreedit(text);
-      ic->updatePreedit();
-    }
-    return;
-  }
-  if (pendingSpelling && !inlinePreedit &&
-      s->initialPanelInputSeq != s->inputSeq) {
+  if (pendingSpelling && s->initialPanelInputSeq != s->inputSeq) {
     const auto time = now(CLOCK_MONOTONIC);
     if (!s->initialPanelDeadline) {
       s->initialPanelDeadline = time + 16000;

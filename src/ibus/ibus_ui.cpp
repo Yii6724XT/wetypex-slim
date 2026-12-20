@@ -122,29 +122,11 @@ void updatePanel(WeTypeIBusEngine *engine) {
   const bool inlinePreedit = inlinePreeditEnabled(engine);
   const bool pendingSpelling =
       !s->preedit.empty() && s->inputSeq > s->applied && !backend.failed();
-  const guint existingCandidates =
-      ibus_lookup_table_get_number_of_candidates(d->lookupTable);
-  if (pendingSpelling && existingCandidates > 0) {
-    s->initialPanelDeadline = 0;
-    if (inlinePreedit) {
-      const bool nativeSpelling = !s->displayPreedit.empty();
-      const auto &spelling = nativeSpelling ? s->displayPreedit : s->preedit;
-      const size_t byteCursor = std::min(
-          spelling.size(), nativeSpelling ? s->displayCursor : s->cursor);
-      IBusText *text = makeText(spelling);
-      ibus_engine_update_preedit_text_with_mode(
-          ibus, text, utf8CharIndex(spelling, byteCursor), !spelling.empty(),
-          IBUS_ENGINE_PREEDIT_COMMIT);
-    }
-    return;
-  }
-
-  if (pendingSpelling && !inlinePreedit &&
-      s->initialPanelInputSeq != s->inputSeq) {
+  if (pendingSpelling && s->initialPanelInputSeq != s->inputSeq) {
     const uint64_t nowUs = fe::monotonicNowUs();
     if (!s->initialPanelDeadline) {
       s->initialPanelDeadline = nowUs + 16000;
-      mgr.schedulePanelWake(16);
+      mgr.schedulePanelWake(17);
     }
     if (nowUs < s->initialPanelDeadline)
       return;

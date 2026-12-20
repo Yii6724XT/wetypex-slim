@@ -165,9 +165,17 @@ gboolean EngineManager::handlePanelWake(gpointer userData) {
   auto *self = static_cast<EngineManager *>(userData);
   self->panelWakeSource_ = 0;
   const uint64_t nowUs = frontend::monotonicNowUs();
+  uint64_t earliestWake = 0;
   for (auto &[id, engine] : self->engines_) {
     uint64_t wake = 0;
     wetype_ibus_engine_timer_tick(engine, nowUs, wake);
+    if (wake && (!earliestWake || wake < earliestWake))
+      earliestWake = wake;
+  }
+  if (earliestWake && earliestWake > nowUs) {
+    const uint64_t delayMs =
+        std::max<uint64_t>(1, (earliestWake - nowUs + 999) / 1000);
+    self->schedulePanelWake(delayMs);
   }
   return G_SOURCE_REMOVE;
 }
