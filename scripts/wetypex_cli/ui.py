@@ -50,6 +50,34 @@ def pad_right(text: str, target_width: int) -> str:
     return text + (" " * extra if extra > 0 else "")
 
 
+def truncate_width(text: str, max_width: int, ellipsis: str = "…") -> str:
+    if max_width <= 0:
+        return ""
+    if display_width(text) <= max_width:
+        return text
+    ellipsis_w = display_width(ellipsis)
+    if max_width <= ellipsis_w:
+        out = []
+        used = 0
+        for ch in text:
+            w = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+            if used + w > max_width:
+                break
+            out.append(ch)
+            used += w
+        return "".join(out)
+    limit = max_width - ellipsis_w
+    out = []
+    used = 0
+    for ch in text:
+        w = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+        if used + w > limit:
+            break
+        out.append(ch)
+        used += w
+    return "".join(out) + ellipsis
+
+
 def print_section(title: str) -> None:
     print(bold(title))
 

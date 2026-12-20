@@ -4,7 +4,7 @@ import pathlib
 import sys
 import time
 
-from . import account, ipc, paths, runtime, ui
+from . import account, config, ipc, paths, runtime, ui
 
 
 class _ChineseArgumentParser(argparse.ArgumentParser):
@@ -412,6 +412,70 @@ def _cmd_hotword_del(args) -> int:
     return 0
 
 
+def _cmd_config_list(args) -> int:
+    values = config.load_config()
+    if args.json:
+        ui.print_json({spec.key: values[spec.key] for spec in config.CONFIG_SPECS})
+        return 0
+    ui.print_section(f"WeTypeX 配置 ({paths.config_path()})")
+    rows = [
+        [
+            spec.key,
+            spec.label,
+            config.format_option_value(spec, values[spec.key]),
+            spec.group,
+        ]
+        for spec in config.CONFIG_SPECS
+    ]
+    ui.print_table(["键名", "名称", "当前值", "分组"], rows)
+    return 0
+
+
+def _cmd_config_get(args) -> int:
+    spec = config.get_spec(args.key)
+    values = config.load_config()
+    value = values[spec.key]
+    if args.json:
+        ui.print_json({"key": spec.key, "value": value, "default": spec.default})
+        return 0
+    if spec.kind == "bool":
+        print("true" if value else "false")
+    else:
+        print(value)
+    return 0
+
+
+def _cmd_config_set(args) -> int:
+    spec = config.get_spec(args.key)
+    value = config.parse_option_value(spec, args.value)
+    values = config.load_config()
+    values[spec.key] = value
+    notified = config.save_config(values, notify=True)
+    if args.json:
+        ui.print_json({"ok": True, "key": spec.key, "value": value, "reloaded": notified})
+        return 0
+    msg = f"已设置 {spec.key} = {config.format_option_value(spec, value)}"
+    if notified:
+        msg += "（已通知 Fcitx5 重载）"
+    print(ui.ok_text(msg))
+    return 0
+
+
+def _cmd_config_reset(args) -> int:
+    spec = config.get_spec(args.key)
+    values = config.load_config()
+    values[spec.key] = spec.default
+    notified = config.save_config(values, notify=True)
+    if args.json:
+        ui.print_json({"ok": True, "key": spec.key, "value": spec.default, "reloaded": notified})
+        return 0
+    msg = f"已重置 {spec.key} 为默认值 {config.format_option_value(spec, spec.default)}"
+    if notified:
+        msg += "（已通知 Fcitx5 重载）"
+    print(ui.ok_text(msg))
+    return 0
+
+
 def build_parser() -> _ChineseArgumentParser:
     parser = _ChineseArgumentParser(
         prog="wetypex",
@@ -510,6 +574,30 @@ def build_parser() -> _ChineseArgumentParser:
     p_hw_del.add_argument("id", metavar="ID", help="要删除的常用语 ID")
     p_hw_del.add_argument("--json", action="store_true", help="以 JSON 格式输出")
     p_hw_del.set_defaults(func=_cmd_hotword_del)
+
+    p_cfg = top.add_parser("config", help="查看或修改输入法配置", description="管理 ~/.config/wetypex-slim/config.json")
+    cfg_sub = p_cfg.add_subparsers(title="子命令", dest="subcommand", metavar="<子命令>")
+    cfg_sub.required = True
+
+    p_cfg_list = cfg_sub.add_parser("list", help="列出全部配置项")
+    p_cfg_list.add_argument("--json", action="store_true", help="以 JSON 格式输出")
+    p_cfg_list.set_defaults(func=_cmd_config_list)
+
+    p_cfg_get = cfg_sub.add_parser("get", help="读取指定配置项")
+    p_cfg_get.add_argument("key", metavar="键名", help="配置项键名")
+    p_cfg_get.add_argument("--json", action="store_true", help="以 JSON 格式输出")
+    p_cfg_get.set_defaults(func=_cmd_config_get)
+
+    p_cfg_set = cfg_sub.add_parser("set", help="设置指定配置项")
+    p_cfg_set.add_argument("key", metavar="键名", help="配置项键名")
+    p_cfg_set.add_argument("value", metavar="值", help="要设置的值")
+    p_cfg_set.add_argument("--json", action="store_true", help="以 JSON 格式输出")
+    p_cfg_set.set_defaults(func=_cmd_config_set)
+
+    p_cfg_reset = cfg_sub.add_parser("reset", help="重置指定配置项为默认值")
+    p_cfg_reset.add_argument("key", metavar="键名", help="配置项键名")
+    p_cfg_reset.add_argument("--json", action="store_true", help="以 JSON 格式输出")
+    p_cfg_reset.set_defaults(func=_cmd_config_reset)
 
     return parser
 
