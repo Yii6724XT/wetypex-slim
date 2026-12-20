@@ -1,9 +1,11 @@
 # WeTypeX-Slim 文档
 
-本目录与 WeTypeX-Slim 当前实现保持一致。快速编译与首次设置请见 [README.md](../README.md)。
+本目录与 WeTypeX-Slim 当前实现保持一致。项目简介请见 [README.md](../README.md)。
 
 | 主题 | 文档 |
 | --- | --- |
+| 构建、安装与首次设置 | [安装与构建](installation.md) |
+| 功能范围、快捷键、常用命令与数据目录 | [使用说明](usage.md) |
 | 组件分工、沙箱隔离与同步数据流 | [架构说明](architecture.md) |
 | 配置项、配对同步流程与常用语 CLI | [配置与命令行参考](configuration.md) |
 | 日期与时间快捷候选 | [日期、时间候选](date-time-input.md) |
