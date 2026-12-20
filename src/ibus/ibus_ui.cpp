@@ -19,6 +19,19 @@ IBusText *makeText(const std::string &text) {
   return ibus_text_new_from_string(text.c_str());
 }
 
+std::string withCursorMarker(const std::string &text, size_t byteCursor) {
+  size_t offset = std::min(byteCursor, text.size());
+  while (offset > 0 && offset < text.size() &&
+         (static_cast<unsigned char>(text[offset]) & 0xc0) == 0x80)
+    --offset;
+  std::string marked;
+  marked.reserve(text.size() + 1);
+  marked.append(text, 0, offset);
+  marked.push_back('|');
+  marked.append(text, offset, std::string::npos);
+  return marked;
+}
+
 bool inlinePreeditEnabled(WeTypeIBusEngine *engine) {
   const auto &settings = EngineManager::instance().settings();
   return settings.preeditPosition != fe::PreeditPosition::Candidate &&
@@ -159,7 +172,11 @@ void updatePanel(WeTypeIBusEngine *engine) {
     }
   } else {
     ibus_engine_hide_preedit_text(ibus);
-    std::string aux = displayed;
+    // Auxiliary text has no cursor position; splice in a visible caret so
+    // left/right cursor movement within the composition stays trackable.
+    std::string aux = displayed.empty()
+                          ? std::string()
+                          : withCursorMarker(displayed, byteCursor);
     if (!displayed.empty() && (backend.failed() || !backend.ready())) {
       aux += backend.failed() ? "  [WeTypeX 核心正在恢复…]"
                               : "  [WeTypeX 核心启动中…]";
