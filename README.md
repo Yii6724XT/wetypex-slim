@@ -125,7 +125,7 @@ wetypex runtime check --transport
 # 无参数运行：打开交互式中文管理 TUI（设置 / 常用语 / 账户同步 / 状态与运行时）
 wetypex
 
-# 配置读写（支持 --json，保存后自动通知 Fcitx5 重载；IBus 端自动监听热重载）
+# 配置读写（支持 --json；Fcitx5 运行中时通知其重载，IBus 端自动监听热重载）
 wetypex config list
 wetypex config get page_size
 wetypex config set page_size 7

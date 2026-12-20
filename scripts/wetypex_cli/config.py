@@ -1,5 +1,7 @@
 """Shared config.json schema, load/save helpers, and reload notification."""
 from dataclasses import dataclass
+import os
+import pathlib
 import shutil
 import subprocess
 from typing import Any
@@ -123,7 +125,39 @@ def load_config() -> dict[str, Any]:
     return merged
 
 
+def _process_running(name: str) -> bool:
+    """Check whether the current user has a live process named *name*."""
+    uid = os.getuid()
+    try:
+        entries = list(pathlib.Path("/proc").iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            if entry.stat().st_uid != uid:
+                continue
+            status = (entry / "status").read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        comm = ""
+        state = ""
+        for line in status.splitlines():
+            if line.startswith("Name:"):
+                comm = line.split(":", 1)[1].strip()
+            elif line.startswith("State:"):
+                state = line.split(":", 1)[1].strip()
+        if comm == name and not state.startswith("Z"):
+            return True
+    return False
+
+
 def notify_reload() -> bool:
+    # Never invoke fcitx5-remote when Fcitx5 is not running: it can D-Bus
+    # activate Fcitx5 and steal the input method from an active IBus session.
+    if not _process_running("fcitx5"):
+        return False
     remote = shutil.which("fcitx5-remote")
     if not remote:
         return False
