@@ -1,6 +1,6 @@
-# WeTypeX（自用精简版）
+# WeTypeX-Slim
 
-在 Linux x86-64 上通过 **Fcitx5** 使用微信输入法原版输入核心的精简自维护版本。
+WeTypeX-Slim 是原始项目 https://github.com/panxuc/fcitx5-wetypex 的精简自维护版本，在 Linux x86-64 上通过 **Fcitx5** 使用微信输入法原版输入核心。
 
 > [!IMPORTANT]
 > 本项目为非官方第三方开源兼容层，仅供个人学习交流使用；不包含、不分发任何微信输入法专有二进制或资源，原版运行时需用户自行从官方下载服务获取并遵守其使用条款。开启云候选或跨设备同步时会访问官方服务，单机模式可完全离线运行。
@@ -18,11 +18,6 @@
 | 默认中文标点 | 组合中按标点直接“首选候选 + 标点”一次上屏 |
 | 本地常用语 | 原版热词词库，通过 `wetypex hotword` CLI 管理 |
 | 账户配对与跨设备同步 | 官方六位匹配码配对、文字与 COS 加密 PNG 剪贴板双向同步、词库/常用语同步 |
-
-**相比上游原版的精简内容**（原上游基线保留在 `archive` 标签，`main` 分支为精简自用版）：
-
-- 移除双拼、五笔、问 AI（`QtWebEngine`）、隔空传送（Flurry/WXP2P）、在线/离线语音（`Rust`/Sherpa/OpenCC）、独立 Qt 设置窗口、V 模式（`LayerShellQt`）、微信专属表情字体（`fontTools`/`Pillow`）、标点自动配对/转换、自动中英空格、英文补全、主题接管、KimPanel 多行网格、自动更新器、版本代热切换、ARM64/QEMU、多发行版打包与 CI。
-- 仅依赖**单份官方 macOS x86-64 安装包**（当前固定版本与校验清单见 `data/runtime-profiles.json`），不再需要第二份旧版安装包。
 
 ## 编译与安装
 
@@ -152,7 +147,7 @@ wetypex sync
 | 原版运行时 | `~/.local/share/wetypex-slim/runtime` |
 | 账户身份与原版业务状态 | `~/.local/share/wetypex-slim/account` |
 | 用户词库、常用语与同步状态 | `~/.local/share/wetypex-slim/state` |
-| WeTypeX 配置 | `~/.config/wetypex-slim/config.json` |
+| WeTypeX-Slim 配置 | `~/.config/wetypex-slim/config.json` |
 
 ## 文档
 
@@ -160,4 +155,4 @@ wetypex sync
 
 ## 许可
 
-WeTypeX 自有适配代码使用 [MIT License](LICENSE)。`libkqueue` 保留其上游许可，网络传输使用系统 `libcurl`。微信输入法原版程序、词典、服务和商标归各自权利人所有；详见 [NOTICE](NOTICE)。
+WeTypeX-Slim 自有适配代码使用 [MIT License](LICENSE)。`libkqueue` 保留其上游许可，网络传输使用系统 `libcurl`。微信输入法原版程序、词典、服务和商标归各自权利人所有；详见 [NOTICE](NOTICE)。

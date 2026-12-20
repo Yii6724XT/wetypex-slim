@@ -24,7 +24,7 @@ fcitx5-diagnose | grep -i -E 'wetype|ibus|qt_im|xmodifiers'
 ### 2. `wetypex runtime check --transport` 失败
 
 - **运行时文件缺失**：运行 `wetypex runtime install --download --accept-upstream-license` 或 `--archive /path/to/WeType.zip --accept-upstream-license` 重新准备运行时。
-- **CPU 不满足要求**：本精简版仅支持 x86-64 原生执行，需要 CPU 支持 AVX 且具备 AES-NI 或 AVX2。
+- **CPU 不满足要求**：WeTypeX-Slim 仅支持 x86-64 原生执行，需要 CPU 支持 AVX 且具备 AES-NI 或 AVX2。
 - **系统 `libcurl` 缺少 WS/WSS 协议支持**：确认系统 `libcurl >= 8.9` 编译时启用了 WS/WSS 协议支持（可用 `curl --version` 检查 `Protocols`）。
 - **未安装 `bubblewrap (bwrap)`**：安装 `bubblewrap` 软件包。
 

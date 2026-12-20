@@ -1,6 +1,6 @@
 # 配置与命令行参考
 
-精简版不再提供独立图形设置窗口，所有输入法选项统一通过 **`fcitx5-configtool`** 管理，并自动同步保存到 `~/.config/wetypex-slim/config.json`。
+WeTypeX-Slim 不提供独立图形设置窗口，所有输入法选项统一通过 **`fcitx5-configtool`** 管理，并自动同步保存到 `~/.config/wetypex-slim/config.json`。
 
 ## 配置项一览（对应 `fcitx5-configtool`）
 
@@ -28,7 +28,7 @@
 | 候选词竖排 | `vertical` | `false` | 横排或竖排候选列表 |
 | 拼音显示位置 | `preedit_position` | `"client"` | `"client"`（输入框内）或 `"candidate"`（候选框内） |
 
-候选框字号与主题完全由 Fcitx5 / 桌面主题接管，WeTypeX 不再修改 `classicui.conf`。
+候选框字号与主题完全由 Fcitx5 / 桌面主题接管，WeTypeX-Slim 不修改 `classicui.conf`。
 
 ### 快捷键（`Shortcuts`）
 
@@ -46,7 +46,7 @@
 
 ### 跨设备功能开关
 
-跨设备复制粘贴、常用语同步和个人词库同步属于设备组服务端状态，不再在 `fcitx5-configtool` 中展示或写入本地 `config.json`，请统一通过下方的 `wetypex account features` 查看和修改。
+跨设备复制粘贴、常用语同步和个人词库同步属于设备组服务端状态，不在 `fcitx5-configtool` 中展示或写入本地 `config.json`，请统一通过下方的 `wetypex account features` 查看和修改。
 
 ## 本地常用语管理（`wetypex hotword`）
 
