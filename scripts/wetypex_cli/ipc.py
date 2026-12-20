@@ -105,10 +105,13 @@ def request_group_sync(group: dict, *, state=None, timeout: float = 10.0) -> dic
         "func_switch": _num("func_switch") if group_id else 0,
         "hotword_version": _num("hotword_version") if group_id else 0,
     }
+    # call_control turns any reply carrying "error" into RuntimeError, so a
+    # response returned here means the core reported no failure. The checks
+    # below only guard against protocol drift from a mismatched core build.
     response = call_control("group_sync", payload, state=state, timeout=timeout)
     if not response.get("requested"):
-        raise ValueError(response.get("error", "输入核心未接受同步请求"))
+        raise RuntimeError("输入核心未接受同步请求")
     if any(response.get(name) != payload[name]
            for name in ("group_id", "func_switch", "hotword_version")):
-        raise ValueError("同步组件版本不匹配，请重启输入法后重试")
+        raise RuntimeError("同步组件版本不匹配，请重启输入法后重试")
     return response
