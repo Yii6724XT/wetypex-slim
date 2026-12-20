@@ -1,8 +1,7 @@
-#include "text_helpers.hpp"
+#include "../frontend/punctuation.hpp"
 #include "wetype.hpp"
 #include <algorithm>
 #include <fcitx-utils/misc.h>
-#include <fcitx-utils/utf8.h>
 #include <fcitx/globalconfig.h>
 #include <fcitx/inputpanel.h>
 
@@ -146,11 +145,8 @@ bool WeType::handleNavigationKey(InputContext *ic, State *s, const Key &key,
           previous = stop;
       }
       if (s->cursorStops.empty() && target > s->editableBegin) {
-        previous = target - 1;
-        while (previous > s->editableBegin &&
-               (static_cast<unsigned char>(s->preedit[previous]) & 0xc0) ==
-                   0x80)
-          --previous;
+        previous =
+            frontend::previousUtf8Offset(s->preedit, target, s->editableBegin);
       }
       target = previous;
     } else if (sym == FcitxKey_Right && target < s->preedit.size()) {
@@ -158,7 +154,7 @@ bool WeType::handleNavigationKey(InputContext *ic, State *s, const Key &key,
                                          s->cursorStops.end(), target);
       target = next != s->cursorStops.end()
                    ? *next
-                   : target + firstUtf8Size(
+                   : target + frontend::firstUtf8Size(
                                   std::string_view(s->preedit).substr(target));
     }
     target = std::min(target, s->preedit.size());
@@ -214,10 +210,7 @@ bool WeType::handleEditingKey(InputContext *ic, State *s, KeySym sym,
   if (sym == FcitxKey_BackSpace) {
     s->cursor = std::min(s->cursor, s->preedit.size());
     if (s->cursor) {
-      size_t pos = s->cursor - 1;
-      while (pos &&
-             (static_cast<unsigned char>(s->preedit[pos]) & 0xc0) == 0x80)
-        --pos;
+      size_t pos = frontend::previousUtf8Offset(s->preedit, s->cursor);
       s->preedit.erase(pos, s->cursor - pos);
       s->cursor = pos;
       clearDisplayState(s);
@@ -230,8 +223,8 @@ bool WeType::handleEditingKey(InputContext *ic, State *s, KeySym sym,
   if (sym == FcitxKey_Delete) {
     s->cursor = std::min(s->cursor, s->preedit.size());
     if (s->cursor < s->preedit.size()) {
-      const auto count =
-          firstUtf8Size(std::string_view(s->preedit).substr(s->cursor));
+      const auto count = frontend::firstUtf8Size(
+          std::string_view(s->preedit).substr(s->cursor));
       s->preedit.erase(s->cursor, count);
       clearDisplayState(s);
       send(ic, "delete");
@@ -266,12 +259,11 @@ void WeType::handleCharacterAndPunctuation(InputContext *ic, State *s,
   const bool digit = sym >= FcitxKey_0 && sym <= FcitxKey_9;
   const bool ascii = sym >= 0x20 && sym <= 0x7e;
   const char asciiChar = ascii ? char(sym) : 0;
-  const auto *entry = ascii ? punctuationEntry(asciiChar) : nullptr;
+  const auto *entry = ascii ? frontend::punctuationEntry(asciiChar) : nullptr;
 
   if (keypadOperator) {
-    const auto literal = s->fullWidth
-                             ? utf8::UCS4ToUTF8(uint32_t(sym) + 0xfee0)
-                             : std::string(1, asciiChar);
+    const auto literal = s->fullWidth ? frontend::toFullWidthAscii(asciiChar)
+                                      : std::string(1, asciiChar);
     if (composing)
       send(ic, "punctuation", std::string(1, asciiChar), 0, -1, -1, literal);
     else
@@ -282,8 +274,7 @@ void WeType::handleCharacterAndPunctuation(InputContext *ic, State *s,
   const bool separator = composing && sym == FcitxKey_apostrophe;
   if (!composing && s->fullWidth &&
       (upper || digit || sym == FcitxKey_space)) {
-    ic->commitString(
-        utf8::UCS4ToUTF8(sym == FcitxKey_space ? 0x3000 : sym + 0xfee0));
+    ic->commitString(frontend::toFullWidthAscii(asciiChar));
     e.filterAndAccept();
     return;
   }
@@ -307,7 +298,9 @@ void WeType::keyEvent(const InputMethodEntry &, KeyEvent &e) {
   auto *ic = e.inputContext();
   auto *s = state(ic);
   auto sym = key.sym();
-  const bool keypadOperator = normalizeKeypadSym(sym);
+  uint32_t rawSym = uint32_t(sym);
+  const bool keypadOperator = frontend::normalizeKeypadKeysym(rawSym);
+  sym = KeySym(rawSym);
 
   if (!s->active || passwordBlocked(ic))
     return;
@@ -324,11 +317,10 @@ void WeType::keyEvent(const InputMethodEntry &, KeyEvent &e) {
   if (s->english) {
     if (s->fullWidth && sym >= 0x20 && sym <= 0x7e) {
       const char ascii = char(sym);
-      if (punctuationEntry(ascii))
+      if (frontend::punctuationEntry(ascii))
         commitSymbol(ic, s, ascii, true);
       else
-        ic->commitString(
-            utf8::UCS4ToUTF8(sym == FcitxKey_space ? 0x3000 : sym + 0xfee0));
+        ic->commitString(frontend::toFullWidthAscii(ascii));
       e.filterAndAccept();
     }
     return;

@@ -93,16 +93,25 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/wcwss_bridge.so
   DEPENDS src/backend/wcwss_bridge.cpp VERBATIM COMMAND_EXPAND_LISTS)
 add_custom_target(wetypex-wcwss-bridge ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/wcwss_bridge.so)
 
+# Framework-agnostic frontend core (shared by Fcitx5 and future IBus frontends)
+add_library(wetypex-frontend STATIC
+  src/frontend/punctuation.cpp
+  src/frontend/settings.cpp)
+set_target_properties(wetypex-frontend PROPERTIES
+  POSITION_INDEPENDENT_CODE ON
+  CXX_STANDARD 17)
+target_link_libraries(wetypex-frontend PUBLIC PkgConfig::JSONC)
+target_compile_options(wetypex-frontend PRIVATE -Wall -Wextra)
+
 # Fcitx5 input method plugin (C++20 for Fcitx5 >= 5.1)
 add_library(wetypex MODULE
-  src/plugin/text_helpers.cpp
   src/plugin/settings_store.cpp
   src/plugin/wetype_backend.cpp
   src/plugin/wetype_ui.cpp
   src/plugin/wetype_engine.cpp
   src/plugin/wetype_keys.cpp)
 set_target_properties(wetypex PROPERTIES PREFIX "" CXX_STANDARD 20)
-target_link_libraries(wetypex PRIVATE Fcitx5::Core Fcitx5::Config Fcitx5::Utils
+target_link_libraries(wetypex PRIVATE wetypex-frontend Fcitx5::Core Fcitx5::Config Fcitx5::Utils
   PkgConfig::JSONC)
 target_compile_definitions(wetypex PRIVATE
   WETYPE_LAUNCHER="${WETYPE_SUPPORT_DIR}/wetypex-backend"

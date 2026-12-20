@@ -50,11 +50,10 @@ class WeType : public fcitx::InputMethodEngineV2 {
   pid_t syncChild_ = -1;
   bool replayingKeys_ = false;
 
-  int pageSize_ = 5;
-  bool vertical_ = false, chinesePunctuation_ = true, networkEnabled_ = true;
+  frontend::Settings settings_;
   wetype_config::WeTypeConfig config_;
   wire::Json engineSettings_;
-  std::optional<IdentityStamp> backendIdentity_;
+  std::optional<frontend::IdentityStamp> backendIdentity_;
 
   // Backend / IPC lifecycle (wetype_backend.cpp)
   void startSync();
@@ -77,7 +76,8 @@ class WeType : public fcitx::InputMethodEngineV2 {
   void reloadSettings();
   void saveNativeConfig();
   void applyBackendConfig();
-  bool frontendOnly(const wetype_config::WeTypeConfig &before) const;
+  bool frontendOnly(const wetype_config::WeTypeConfig &beforeConfig,
+                    const frontend::Settings &beforeSettings) const;
   bool inlinePreeditEnabled(fcitx::InputContext *ic) const;
   void refreshPresentation();
   void panel(fcitx::InputContext *ic, State *s);

@@ -1,4 +1,4 @@
-#include "text_helpers.hpp"
+#include "../frontend/punctuation.hpp"
 #include "wetype.hpp"
 #include <algorithm>
 #include <fcitx-utils/capabilityflags.h>
@@ -12,6 +12,16 @@
 
 namespace wetypex {
 using namespace fcitx;
+
+namespace {
+
+bool bareModifier(const Key &key) {
+  return key.isModifier() &&
+         !(key.states().toInteger() & uint32_t(KeyState::SimpleMask) &
+           ~Key::keySymToStates(key.sym()).toInteger());
+}
+
+} // namespace
 
 WeType::WeType(Instance *instance)
     : instance_(instance),
@@ -94,27 +104,14 @@ bool WeType::passwordBlocked(InputContext *ic) const {
 }
 
 std::string WeType::resolveSymbol(State *s, char ascii, bool asciiMode) const {
-  const auto *entry = punctuationEntry(ascii);
-  if (!entry)
-    return std::string(1, ascii);
-  const bool englishPunct = asciiMode || !chinesePunctuation_;
-  const char *mapped = s->fullWidth
-                           ? (englishPunct ? entry->englishFull : entry->full)
-                           : (englishPunct ? entry->englishHalf : entry->normal);
-  if (entry->alternatingQuote && !englishPunct) {
-    const std::string_view pair(mapped);
-    const size_t first = std::min(firstUtf8Size(pair), pair.size());
-    bool &leftNext = ascii == '"' ? s->doubleQuoteLeft : s->singleQuoteLeft;
-    std::string chosen(leftNext ? pair.substr(0, first) : pair.substr(first));
-    leftNext = !leftNext;
-    return chosen;
-  }
-  return mapped;
+  return frontend::resolvePunctuation(
+      ascii, s->fullWidth, settings_.chinesePunctuation, asciiMode,
+      s->doubleQuoteLeft, s->singleQuoteLeft);
 }
 
 bool WeType::commitSymbol(InputContext *ic, State *s, char ascii,
                           bool asciiMode) {
-  if (!punctuationEntry(ascii))
+  if (!frontend::punctuationEntry(ascii))
     return false;
   ic->commitString(resolveSymbol(s, ascii, asciiMode));
   return true;
@@ -170,7 +167,7 @@ void WeType::switchLanguage(InputContext *ic, State *s) {
 
 void WeType::activate(const InputMethodEntry &, InputContextEvent &e) {
   reloadSettings();
-  if (networkEnabled_)
+  if (settings_.networkEnabled())
     startSync();
   else
     stopSync();
@@ -237,14 +234,14 @@ void WeType::select(InputContext *ic, unsigned index, int64_t revision) {
 
 bool WeType::selectByKey(InputContext *ic, int pageIndex) {
   auto *s = state(ic);
-  if (pageIndex >= pageSize_)
+  if (pageIndex >= settings_.pageSize)
     return false;
   if (s->selectionPending)
     return true;
   if (s->inputSeq > s->applied) {
     const unsigned index =
         pageIndex < 0 ? unsigned(s->candidateCursor)
-                      : unsigned(s->candidatePage * pageSize_ + pageIndex);
+                      : unsigned(s->candidatePage * settings_.pageSize + pageIndex);
     select(ic, index);
     return true;
   }

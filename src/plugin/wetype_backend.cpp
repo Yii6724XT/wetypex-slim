@@ -129,7 +129,7 @@ bool WeType::start() {
   const char *override = getenv("WETYPE_BACKEND_LAUNCHER");
   std::string launcher = override ? override : WETYPE_LAUNCHER;
   char *argv[] = {launcher.data(), nullptr};
-  const auto identity = identityStamp();
+  const auto identity = frontend::identityStamp();
   int result =
       posix_spawn(&child_, launcher.c_str(), &actions, nullptr, argv, environ);
   posix_spawn_file_actions_destroy(&actions);
@@ -240,8 +240,9 @@ bool WeType::send(InputContext *ic, const char *op, const std::string &key,
   wire::put(json.get(), "revision", revision);
   wire::put(json.get(), "cursor", cursor);
   wire::put(json.get(), "mapped", mapped);
-  appendEngineConfigFields(json.get(), config_, chinesePunctuation_,
-                           s->traditional);
+  frontend::appendEngineConfigFields(json.get(), settings_.engine,
+                                     settings_.chinesePunctuation,
+                                     s->traditional);
   outbound_ += wire::dump(json.get()) + '\n';
   if (outbound_.size() > 262144) {
     fail();

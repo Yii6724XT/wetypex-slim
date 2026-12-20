@@ -1,5 +1,5 @@
+#include "../frontend/punctuation.hpp"
 #include "settings_store.hpp"
-#include "text_helpers.hpp"
 #include "wetype.hpp"
 #include <algorithm>
 #include <fcitx-utils/capabilityflags.h>
@@ -16,24 +16,23 @@ void Word::select(InputContext *ic) const {
 }
 
 void WeType::reloadSettings() {
-  auto loaded = loadSettingsIntoConfig(config_);
-  pageSize_ = loaded.pageSize;
-  vertical_ = loaded.vertical;
-  chinesePunctuation_ = loaded.chinesePunctuation;
-  networkEnabled_ = loaded.networkEnabled;
-  engineSettings_ = std::move(loaded.engineSettings);
+  auto loaded = frontend::loadSettings();
+  settings_ = loaded.settings;
+  engineSettings_ = std::move(loaded.rawEngineSettings);
+  applySettingsToFcitxConfig(settings_, config_);
 }
 
 void WeType::saveNativeConfig() {
-  saveConfigToFile(config_);
+  frontend::saveSettings(readSettingsFromFcitxConfig(config_));
   reloadSettings();
 }
 
-bool WeType::frontendOnly(const wetype_config::WeTypeConfig &before) const {
-  if (before == config_ || child_ <= 0 || failed_ || !backendIdentity_ ||
-      backendIdentity_ != identityStamp())
+bool WeType::frontendOnly(const wetype_config::WeTypeConfig &beforeConfig,
+                          const frontend::Settings &beforeSettings) const {
+  if (beforeConfig == config_ || child_ <= 0 || failed_ || !backendIdentity_ ||
+      backendIdentity_ != frontend::identityStamp())
     return false;
-  return isFrontendOnlyConfigChange(before, config_);
+  return beforeSettings.engine == settings_.engine;
 }
 
 bool WeType::inlinePreeditEnabled(InputContext *ic) const {
@@ -121,13 +120,14 @@ void WeType::panel(InputContext *ic, State *s) {
 void WeType::updateCandidates(InputContext *ic, State *s) {
   auto *candidates = s->candidates.get();
   auto *cloudFlags = s->cloudFlags.get();
-  const int count = int(std::min<size_t>(50, candidateArraySize(candidates)));
+  const int count =
+      int(std::min<size_t>(50, frontend::candidateArraySize(candidates)));
   auto list = std::make_unique<CommonCandidateList>();
-  list->setPageSize(pageSize_);
+  list->setPageSize(settings_.pageSize);
   list->setCursorPositionAfterPaging(CursorPositionAfterPaging::ResetToFirst);
   list->setSelectionKey(Key::keyListFromString("1 2 3 4 5 6 7 8 9"));
-  list->setLayoutHint(vertical_ ? CandidateLayoutHint::Vertical
-                                : CandidateLayoutHint::Horizontal);
+  list->setLayoutHint(settings_.vertical ? CandidateLayoutHint::Vertical
+                                         : CandidateLayoutHint::Horizontal);
   if (!s->preedit.empty()) {
     for (int i = 0; i < count; ++i) {
       auto *v = json_object_array_get_idx(candidates, i);
@@ -135,7 +135,7 @@ void WeType::updateCandidates(InputContext *ic, State *s) {
           !json_object_get_string_len(v))
         continue;
       std::string display;
-      if (candidateArraySize(cloudFlags) > size_t(i) &&
+      if (frontend::candidateArraySize(cloudFlags) > size_t(i) &&
           json_object_get_boolean(json_object_array_get_idx(cloudFlags, i)))
         display += "☁";
       display.append(json_object_get_string(v), json_object_get_string_len(v));
@@ -145,8 +145,9 @@ void WeType::updateCandidates(InputContext *ic, State *s) {
   if (list->totalSize()) {
     s->candidatePage =
         std::clamp(s->candidatePage, 0, std::max(0, list->totalPages() - 1));
-    const int pageBegin = s->candidatePage * pageSize_;
-    const int pageEnd = std::min(pageBegin + pageSize_, list->totalSize());
+    const int pageBegin = s->candidatePage * settings_.pageSize;
+    const int pageEnd =
+        std::min(pageBegin + settings_.pageSize, list->totalSize());
     s->candidateCursor = std::clamp(s->candidateCursor, pageBegin,
                                     std::max(pageBegin, pageEnd - 1));
     list->setPage(s->candidatePage);
@@ -159,8 +160,9 @@ void WeType::updateCandidates(InputContext *ic, State *s) {
 
 void WeType::moveHorizontalCandidate(CommonCandidateList &list,
                                      bool next) const {
-  const int pageBegin = list.currentPage() * pageSize_;
-  const int pageEnd = std::min(pageBegin + pageSize_, list.totalSize());
+  const int pageBegin = list.currentPage() * settings_.pageSize;
+  const int pageEnd =
+      std::min(pageBegin + settings_.pageSize, list.totalSize());
   if (next && list.globalCursorIndex() + 1 < pageEnd)
     list.nextCandidate();
   else if (next && list.hasNext())
@@ -170,19 +172,15 @@ void WeType::moveHorizontalCandidate(CommonCandidateList &list,
   else if (!next && list.hasPrev()) {
     list.prev();
     const int prevEnd =
-        std::min((list.currentPage() + 1) * pageSize_, list.totalSize());
+        std::min((list.currentPage() + 1) * settings_.pageSize, list.totalSize());
     list.setGlobalCursorIndex(std::max(0, prevEnd - 1));
   }
 }
 
 std::string WeType::modeDescription(const State *s) const {
-  return std::string(s->english
-                         ? "英文"
-                         : (s->traditional ? "中文 · 繁体" : "中文 · 简体")) +
-         (s->fullWidth ? " · 全角" : " · 半角") +
-         (s->english || (!s->fullWidth && !chinesePunctuation_)
-              ? " · 英文标点"
-              : " · 中文标点");
+  return frontend::formatModeDescription(s->english, s->traditional,
+                                         s->fullWidth,
+                                         settings_.chinesePunctuation);
 }
 
 void WeType::modeChanged(InputContext *ic, State *s, bool notify) {
@@ -211,7 +209,7 @@ std::string WeType::subModeLabelImpl(const InputMethodEntry &,
 }
 
 void WeType::applyBackendConfig() {
-  if (networkEnabled_)
+  if (settings_.networkEnabled())
     startSync();
   else
     stopSync();
@@ -224,10 +222,11 @@ void WeType::applyBackendConfig() {
 }
 
 void WeType::setConfig(const RawConfig &raw) {
-  const auto before = config_;
+  const auto beforeConfig = config_;
+  const auto beforeSettings = settings_;
   config_.load(raw, true);
   saveNativeConfig();
-  if (frontendOnly(before)) {
+  if (frontendOnly(beforeConfig, beforeSettings)) {
     refreshPresentation();
     return;
   }
@@ -240,10 +239,12 @@ void WeType::setConfigForInputMethod(const InputMethodEntry &,
 }
 
 void WeType::reloadConfig() {
-  const auto before = config_;
+  const auto beforeConfig = config_;
+  const auto beforeSettings = settings_;
   auto oldEngineSettings = std::move(engineSettings_);
   reloadSettings();
-  if (frontendOnly(before) && oldEngineSettings && engineSettings_ &&
+  if (frontendOnly(beforeConfig, beforeSettings) && oldEngineSettings &&
+      engineSettings_ &&
       json_object_equal(oldEngineSettings.get(), engineSettings_.get())) {
     refreshPresentation();
     return;
