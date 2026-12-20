@@ -255,6 +255,28 @@ def _probe_core(command: list[str], timeout: int = 25) -> tuple[bool, str]:
             if not response or not response.get("candidates"):
                 raise RuntimeError("日期候选自检未返回候选词")
             request("reset")
+            # HotWord struct write ABI: add a probe word and confirm the core
+            # stores it, then remove it again (the read direction is covered
+            # by every hotword_list this probe already issued).
+            added = request("hotword_set", key="wetypexsm", words="烟测自检词")
+            entry = next(
+                (item for item in added.get("hotwords") or []
+                 if item.get("key") == "wetypexsm"), None)
+            if not entry or entry.get("words") != "烟测自检词":
+                raise RuntimeError("热词写入校验失败：新词未出现在常用语列表")
+            request("hotword_set", id=entry["id"], key="", words="")
+            if any(item.get("key") == "wetypexsm"
+                   for item in request("hotword_list").get("hotwords") or []):
+                raise RuntimeError("热词删除校验失败")
+            # Group-sync config write ABI (fixed offset inside the core's
+            # config struct): exercised at boot via WETYPE_GROUP_ID and again
+            # by this request, which also verifies the echoed group state.
+            synced = request("group_sync", group_id=1, func_switch=1,
+                             hotword_version=0)
+            if (not synced.get("requested") or synced.get("group_id") != 1 or
+                    synced.get("func_switch") != 1 or
+                    synced.get("hotword_version") != 0):
+                raise RuntimeError("设备组同步 ABI 校验失败")
         except (OSError, ValueError, KeyError, RuntimeError) as error:
             failure = str(error)
         finally:
@@ -310,11 +332,21 @@ def validate_runtime(check_transport: bool = False) -> dict:
         return result
 
     with tempfile.TemporaryDirectory(prefix=".wetypex-check-") as work:
+        # Offline sandbox. The env boots the core exactly like the networked
+        # production backend (login ABI, group-sync config write, cloud-capable
+        # sessions) while --unshare-net keeps every network attempt a fast
+        # local failure with no traffic leaving the machine.
         cmd = paths.bwrap_cmd(
             paths.runtime_dir(),
             support,
             pathlib.Path(work),
             network=False,
+            extra_env={
+                "WETYPE_NETWORK_LIVE": "1",
+                "WETYPE_GROUP_ID": "1",
+                "WETYPE_GROUP_FUNCTIONS": "1",
+                "WETYPE_HOTWORD_VERSION": "0",
+            },
             host_args=["/input", "serve"],
         )
         ok, err = _probe_core(cmd)
