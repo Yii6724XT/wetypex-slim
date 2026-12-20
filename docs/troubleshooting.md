@@ -27,6 +27,7 @@ fcitx5-diagnose | grep -i -E 'wetype|ibus|qt_im|xmodifiers'
 - **CPU 不满足要求**：WeTypeX-Slim 仅支持 x86-64 原生执行，需要 CPU 支持 AVX 且具备 AES-NI 或 AVX2。
 - **系统 `libcurl` 缺少 WS/WSS 协议支持**：确认系统 `libcurl >= 8.9` 编译时启用了 WS/WSS 协议支持（可用 `curl --version` 检查 `Protocols`）。
 - **未安装 `bubblewrap (bwrap)`**：安装 `bubblewrap` 软件包。
+- **核心自检某一步失败**：自检按适配层逐项命名失败原因，可直接对照定位——`未进入就绪状态`（Mach-O 装载 / 符号解析 / Darwin 兼容层）、`测试输入 nihao 未返回候选词`（候选读取布局）、`候选词上屏校验失败`（选词提交布局）、`热词写入/删除校验失败`（常用语结构体布局）、`设备组同步 ABI 校验失败`（核心配置结构偏移）。更换新的原版核心后，先完整跑一遍本命令再恢复日常使用。
 
 ### 3. 没有云候选
 
