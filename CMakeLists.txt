@@ -96,11 +96,16 @@ add_custom_target(wetypex-wcwss-bridge ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/w
 # Framework-agnostic frontend core (shared by Fcitx5 and future IBus frontends)
 add_library(wetypex-frontend STATIC
   src/frontend/punctuation.cpp
-  src/frontend/settings.cpp)
+  src/frontend/settings.cpp
+  src/frontend/backend_client.cpp
+  src/frontend/session_state.cpp)
 set_target_properties(wetypex-frontend PROPERTIES
   POSITION_INDEPENDENT_CODE ON
   CXX_STANDARD 17)
 target_link_libraries(wetypex-frontend PUBLIC PkgConfig::JSONC)
+target_compile_definitions(wetypex-frontend PRIVATE
+  WETYPE_LAUNCHER="${WETYPE_SUPPORT_DIR}/wetypex-backend"
+  WETYPE_SYNCD="${WETYPE_SUPPORT_DIR}/wetypex-syncd")
 target_compile_options(wetypex-frontend PRIVATE -Wall -Wextra)
 
 # Fcitx5 input method plugin (C++20 for Fcitx5 >= 5.1)
@@ -113,9 +118,6 @@ add_library(wetypex MODULE
 set_target_properties(wetypex PROPERTIES PREFIX "" CXX_STANDARD 20)
 target_link_libraries(wetypex PRIVATE wetypex-frontend Fcitx5::Core Fcitx5::Config Fcitx5::Utils
   PkgConfig::JSONC)
-target_compile_definitions(wetypex PRIVATE
-  WETYPE_LAUNCHER="${WETYPE_SUPPORT_DIR}/wetypex-backend"
-  WETYPE_SYNCD="${WETYPE_SUPPORT_DIR}/wetypex-syncd")
 target_compile_options(wetypex PRIVATE -Wall -Wextra)
 
 # Configured Python CLI and internal helper entry scripts

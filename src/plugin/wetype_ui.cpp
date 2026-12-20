@@ -19,6 +19,7 @@ void WeType::reloadSettings() {
   auto loaded = frontend::loadSettings();
   settings_ = loaded.settings;
   engineSettings_ = std::move(loaded.rawEngineSettings);
+  backend_.setEngineSettings(settings_.engine);
   applySettingsToFcitxConfig(settings_, config_);
 }
 
@@ -29,8 +30,9 @@ void WeType::saveNativeConfig() {
 
 bool WeType::frontendOnly(const wetype_config::WeTypeConfig &beforeConfig,
                           const frontend::Settings &beforeSettings) const {
-  if (beforeConfig == config_ || child_ <= 0 || failed_ || !backendIdentity_ ||
-      backendIdentity_ != frontend::identityStamp())
+  if (beforeConfig == config_ || !backend_.running() || backend_.failed() ||
+      !backend_.backendIdentity() ||
+      backend_.backendIdentity() != frontend::identityStamp())
     return false;
   return beforeSettings.engine == settings_.engine;
 }
@@ -56,13 +58,13 @@ void WeType::refreshPresentation() {
 }
 
 void WeType::panel(InputContext *ic, State *s) {
-  if (s->selectionPending && s->seq > s->applied && !failed_) {
+  if (s->selectionPending && s->seq > s->applied && !backend_.failed()) {
     s->initialPanelDeadline = 0;
     return;
   }
   const bool inlinePreedit = inlinePreeditEnabled(ic);
   const bool pendingSpelling =
-      !s->preedit.empty() && s->inputSeq > s->applied && !failed_;
+      !s->preedit.empty() && s->inputSeq > s->applied && !backend_.failed();
   const auto candidates = ic->inputPanel().candidateList();
   const bool keepCandidates =
       pendingSpelling && candidates && candidates->size();
@@ -108,8 +110,9 @@ void WeType::panel(InputContext *ic, State *s) {
   ic->inputPanel().setClientPreedit(inlinePreedit ? text : Text());
   ic->inputPanel().setPreedit(inlinePreedit ? Text() : text);
   Text status;
-  if (!displayed.empty() && (failed_ || !ready_))
-    status.append(failed_ ? "WeTypeX 核心正在恢复…" : "WeTypeX 核心启动中…");
+  if (!displayed.empty() && (backend_.failed() || !backend_.ready()))
+    status.append(backend_.failed() ? "WeTypeX 核心正在恢复…"
+                                    : "WeTypeX 核心启动中…");
   ic->inputPanel().setAuxDown(status);
   if (s->preedit.empty())
     ic->inputPanel().setCandidateList(nullptr);
@@ -210,14 +213,14 @@ std::string WeType::subModeLabelImpl(const InputMethodEntry &,
 
 void WeType::applyBackendConfig() {
   if (settings_.networkEnabled())
-    startSync();
+    backend_.startSync();
   else
-    stopSync();
-  stop();
+    backend_.stopSync();
+  backend_.stop();
   invalidateSessions();
-  if (!start()) {
-    failed_ = true;
-    scheduleRestart();
+  if (!backend_.start()) {
+    backend_.markFailed();
+    backend_.scheduleRestart();
   }
 }
 

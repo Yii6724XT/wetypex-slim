@@ -1,5 +1,6 @@
 #pragma once
 #include "../common/json.hpp"
+#include "../frontend/backend_client.hpp"
 #include "config.hpp"
 #include "settings_store.hpp"
 #include "wetype_state.hpp"
@@ -9,9 +10,7 @@
 #include <fcitx/instance.h>
 #include <map>
 #include <memory>
-#include <optional>
 #include <string>
-#include <sys/types.h>
 #include <vector>
 
 namespace wetypex {
@@ -36,38 +35,27 @@ class WeType : public fcitx::InputMethodEngineV2 {
   fcitx::FactoryFor<State> factory_;
   std::map<uint64_t, fcitx::TrackableObjectReference<fcitx::InputContext>>
       contexts_;
-  pid_t child_ = -1;
-  int read_ = -1, write_ = -1;
   std::unique_ptr<fcitx::EventSourceIO> reader_, writer_;
   std::unique_ptr<fcitx::EventSourceTime> timer_;
   std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>>
       languageModifierWatcher_;
-  bool ready_ = false, failed_ = false;
-  uint64_t activity_ = 0;
-  uint64_t restartAt_ = 0, restartBackoff_ = 250000;
-  bool restartNeedsOpen_ = false;
-  std::string inbound_, outbound_;
-  pid_t syncChild_ = -1;
   bool replayingKeys_ = false;
 
   frontend::Settings settings_;
   wetype_config::WeTypeConfig config_;
   wire::Json engineSettings_;
-  std::optional<frontend::IdentityStamp> backendIdentity_;
+  frontend::BackendClient backend_;
 
   // Backend / IPC lifecycle (wetype_backend.cpp)
-  void startSync();
-  void stopSync();
-  bool start();
-  void stop();
-  void scheduleRestart();
-  void fail();
+  frontend::BackendHooks makeBackendHooks();
+  void attachBackendFds(int readFd, int writeFd);
+  void detachBackendFds();
+  void reopenFocusedSessions();
   void invalidateSessions();
-  void flush();
   bool send(fcitx::InputContext *ic, const char *op,
             const std::string &key = "", int index = 0, int64_t revision = -1,
             int64_t cursor = -1, const std::string &mapped = {});
-  void receive(const std::string &line);
+  void handleSnapshot(frontend::BackendSnapshot &&snapshot);
   void replayDeferredKeys(fcitx::InputContext *ic,
                           std::vector<DeferredKey> keys);
   bool handleTimerTick(fcitx::EventSourceTime *source, uint64_t time);
@@ -90,7 +78,6 @@ class WeType : public fcitx::InputMethodEngineV2 {
   // Input / key handling helpers (wetype_keys.cpp)
   State *state(fcitx::InputContext *ic);
   bool passwordBlocked(fcitx::InputContext *ic) const;
-  std::string resolveSymbol(State *s, char ascii, bool asciiMode) const;
   bool commitSymbol(fcitx::InputContext *ic, State *s, char ascii,
                     bool asciiMode);
   bool deferUntilCandidates(State *s, fcitx::KeyEvent &event);

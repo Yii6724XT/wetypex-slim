@@ -25,7 +25,8 @@ bool bareModifier(const Key &key) {
 
 WeType::WeType(Instance *instance)
     : instance_(instance),
-      factory_([this](InputContext &ic) { return new State(++nextId_, ic); }) {
+      factory_([this](InputContext &ic) { return new State(++nextId_, ic); }),
+      backend_(makeBackendHooks()) {
   reloadSettings();
   instance_->inputContextManager().registerProperty("wetypexState", &factory_);
   languageModifierWatcher_ = instance_->watchEvent(
@@ -79,17 +80,17 @@ WeType::WeType(Instance *instance)
       [this](auto *source, uint64_t time) {
         return handleTimerTick(source, time);
       });
-  if (!start()) {
-    failed_ = true;
-    scheduleRestart();
+  if (!backend_.start()) {
+    backend_.markFailed();
+    backend_.scheduleRestart();
   }
 }
 
 WeType::~WeType() {
   languageModifierWatcher_.reset();
   timer_.reset();
-  stop();
-  stopSync();
+  backend_.stop();
+  backend_.stopSync();
 }
 
 State *WeType::state(InputContext *ic) {
@@ -103,17 +104,12 @@ bool WeType::passwordBlocked(InputContext *ic) const {
          ic->capabilityFlags().test(CapabilityFlag::Password);
 }
 
-std::string WeType::resolveSymbol(State *s, char ascii, bool asciiMode) const {
-  return frontend::resolvePunctuation(
-      ascii, s->fullWidth, settings_.chinesePunctuation, asciiMode,
-      s->doubleQuoteLeft, s->singleQuoteLeft);
-}
-
 bool WeType::commitSymbol(InputContext *ic, State *s, char ascii,
                           bool asciiMode) {
   if (!frontend::punctuationEntry(ascii))
     return false;
-  ic->commitString(resolveSymbol(s, ascii, asciiMode));
+  ic->commitString(
+      s->resolveSymbol(ascii, settings_.chinesePunctuation, asciiMode));
   return true;
 }
 
@@ -147,14 +143,10 @@ void WeType::switchLanguage(InputContext *ic, State *s) {
       ++s->epoch;
       s->selectionPending = false;
       s->deferredKeys.clear();
-      s->preedit.clear();
-      s->cursor = 0;
-      clearDisplayState(s);
+      s->resetComposition();
     }
   } else {
-    s->preedit.clear();
-    s->cursor = 0;
-    clearDisplayState(s);
+    s->resetComposition();
   }
   s->english = !s->english;
   s->modifierCandidate = Key();
@@ -168,9 +160,9 @@ void WeType::switchLanguage(InputContext *ic, State *s) {
 void WeType::activate(const InputMethodEntry &, InputContextEvent &e) {
   reloadSettings();
   if (settings_.networkEnabled())
-    startSync();
+    backend_.startSync();
   else
-    stopSync();
+    backend_.stopSync();
   auto *ic = e.inputContext();
   auto *current = state(ic);
   current->active = true;
@@ -196,11 +188,9 @@ void WeType::reset(const InputMethodEntry &, InputContextEvent &e) {
   s->deferredKeys.clear();
   ++s->epoch;
   s->initialPanelDeadline = 0;
-  s->preedit.clear();
-  s->cursor = 0;
-  clearDisplayState(s);
+  s->resetComposition();
   ic->inputPanel().reset();
-  if (child_ > 0)
+  if (backend_.running())
     send(ic, "reset");
   ic->updatePreedit();
   ic->updateUserInterface(UserInterfaceComponent::InputPanel);
@@ -210,7 +200,7 @@ void WeType::deactivate(const InputMethodEntry &entry, InputContextEvent &e) {
   auto *s = state(e.inputContext());
   s->active = false;
   reset(entry, e);
-  if (child_ > 0)
+  if (backend_.running())
     send(e.inputContext(), "close");
 }
 

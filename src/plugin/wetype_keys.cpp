@@ -10,12 +10,8 @@ using namespace fcitx;
 
 void WeType::typeCharacter(InputContext *ic, State *s, char character,
                            KeyEvent &e) {
-  std::string text(1, character);
-  s->cursor = std::min(s->cursor, s->preedit.size());
-  s->preedit.insert(s->cursor, text);
-  ++s->cursor;
-  clearDisplayState(s);
-  send(ic, "key", text);
+  s->insertPreeditChar(character);
+  send(ic, "key", std::string(1, character));
   panel(ic, s);
   e.filterAndAccept();
 }
@@ -70,7 +66,7 @@ bool WeType::handleModifierAndShortcuts(InputContext *ic, State *s,
       key.checkKeyList(*config_.shortcuts->traditionalSwitchKeys)) {
     if (!e.rawKey().states().test(KeyState::Repeat)) {
       s->traditional = !s->traditional;
-      if (child_ > 0)
+      if (backend_.running())
         send(ic, "reconfigure");
       modeChanged(ic, s);
     }
@@ -131,36 +127,10 @@ bool WeType::handleNavigationKey(InputContext *ic, State *s, const Key &key,
   }
   if (sym == FcitxKey_Left || sym == FcitxKey_Right || sym == FcitxKey_Home ||
       sym == FcitxKey_End) {
-    size_t target = s->cursor;
-    if (sym == FcitxKey_Home) {
-      target = s->editableBegin;
-    } else if (sym == FcitxKey_End) {
-      target = s->preedit.size();
-    } else if (sym == FcitxKey_Left && target) {
-      size_t previous = s->editableBegin;
-      for (const auto stop : s->cursorStops) {
-        if (stop >= target)
-          break;
-        if (stop >= s->editableBegin)
-          previous = stop;
-      }
-      if (s->cursorStops.empty() && target > s->editableBegin) {
-        previous =
-            frontend::previousUtf8Offset(s->preedit, target, s->editableBegin);
-      }
-      target = previous;
-    } else if (sym == FcitxKey_Right && target < s->preedit.size()) {
-      const auto next = std::upper_bound(s->cursorStops.begin(),
-                                         s->cursorStops.end(), target);
-      target = next != s->cursorStops.end()
-                   ? *next
-                   : target + frontend::firstUtf8Size(
-                                  std::string_view(s->preedit).substr(target));
-    }
-    target = std::min(target, s->preedit.size());
+    const size_t target = s->computeCursorTarget(uint32_t(sym));
     if (target != s->cursor) {
       s->cursor = target;
-      clearDisplayState(s);
+      s->clearDisplay();
       send(ic, "move", "", 0, -1, int64_t(target));
       panel(ic, s);
     }
@@ -208,25 +178,14 @@ bool WeType::handleEditingKey(InputContext *ic, State *s, KeySym sym,
     return true;
   }
   if (sym == FcitxKey_BackSpace) {
-    s->cursor = std::min(s->cursor, s->preedit.size());
-    if (s->cursor) {
-      size_t pos = frontend::previousUtf8Offset(s->preedit, s->cursor);
-      s->preedit.erase(pos, s->cursor - pos);
-      s->cursor = pos;
-      clearDisplayState(s);
-    }
+    s->erasePreeditBackspace();
     send(ic, "backspace");
     panel(ic, s);
     e.filterAndAccept();
     return true;
   }
   if (sym == FcitxKey_Delete) {
-    s->cursor = std::min(s->cursor, s->preedit.size());
-    if (s->cursor < s->preedit.size()) {
-      const auto count = frontend::firstUtf8Size(
-          std::string_view(s->preedit).substr(s->cursor));
-      s->preedit.erase(s->cursor, count);
-      clearDisplayState(s);
+    if (s->erasePreeditDelete()) {
       send(ic, "delete");
       panel(ic, s);
     }
@@ -238,9 +197,7 @@ bool WeType::handleEditingKey(InputContext *ic, State *s, KeySym sym,
     const bool reset = sym == FcitxKey_Escape;
     const bool sent = send(ic, reset ? "reset" : "raw");
     if (reset || !sent) {
-      s->preedit.clear();
-      s->cursor = 0;
-      clearDisplayState(s);
+      s->resetComposition();
       ic->inputPanel().setCandidateList(nullptr);
       panel(ic, s);
     }
@@ -285,7 +242,7 @@ void WeType::handleCharacterAndPunctuation(InputContext *ic, State *s,
   }
   if (composing && entry && !separator) {
     send(ic, "punctuation", std::string(1, asciiChar), 0, -1, -1,
-         resolveSymbol(s, asciiChar, false));
+         s->resolveSymbol(asciiChar, settings_.chinesePunctuation, false));
     e.filterAndAccept();
     return;
   }
@@ -326,12 +283,10 @@ void WeType::keyEvent(const InputMethodEntry &, KeyEvent &e) {
     return;
   }
 
-  if (failed_) {
+  if (backend_.failed()) {
     if (composing && sym == FcitxKey_Return) {
       ic->commitString(s->preedit);
-      s->preedit.clear();
-      s->cursor = 0;
-      clearDisplayState(s);
+      s->resetComposition();
       ic->inputPanel().reset();
       panel(ic, s);
       e.filterAndAccept();
