@@ -76,6 +76,7 @@ class WeType : public fcitx::InputMethodEngineV2 {
   // Settings / UI presentation (wetype_ui.cpp)
   void reloadSettings();
   void saveNativeConfig();
+  void applyBackendConfig();
   bool frontendOnly(const wetype_config::WeTypeConfig &before) const;
   bool inlinePreeditEnabled(fcitx::InputContext *ic) const;
   void refreshPresentation();

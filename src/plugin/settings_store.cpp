@@ -27,33 +27,44 @@ void loadKeyOption(json_object *json, OptionType &option, const char *name) {
   option.setValue(std::move(keys));
 }
 
+struct BoolOptionSpec {
+  const char *key;
+  fcitx::Option<bool> wetype_config::InputConfig::*member;
+  bool fallback;
+};
+
+constexpr BoolOptionSpec kEngineBoolOptions[] = {
+    {"cloud_candidates", &wetype_config::InputConfig::cloudCandidates, true},
+    {"smart_input", &wetype_config::InputConfig::smartInput, true},
+    {"emoji_recommend", &wetype_config::InputConfig::emojiRecommend, true},
+    {"normal_emoji", &wetype_config::InputConfig::normalEmoji, true},
+    {"kaomoji", &wetype_config::InputConfig::kaomoji, true},
+    {"symbol_emoji", &wetype_config::InputConfig::symbolEmoji, true},
+    {"fuzzy_nl", &wetype_config::InputConfig::fuzzyNl, false},
+    {"fuzzy_rl", &wetype_config::InputConfig::fuzzyRl, false},
+    {"fuzzy_hf", &wetype_config::InputConfig::fuzzyHf, false},
+    {"fuzzy_gk", &wetype_config::InputConfig::fuzzyGk, false},
+    {"fuzzy_an_ang", &wetype_config::InputConfig::fuzzyAnAng, false},
+    {"fuzzy_ian_iang", &wetype_config::InputConfig::fuzzyIanIang, false},
+    {"fuzzy_uan_uang", &wetype_config::InputConfig::fuzzyUanUang, false},
+    {"fuzzy_c_ch", &wetype_config::InputConfig::fuzzyCCh, false},
+    {"fuzzy_s_sh", &wetype_config::InputConfig::fuzzySSh, false},
+    {"fuzzy_z_zh", &wetype_config::InputConfig::fuzzyZZh, false},
+    {"fuzzy_hui_fei", &wetype_config::InputConfig::fuzzyHuiFei, false},
+    {"fuzzy_en_eng", &wetype_config::InputConfig::fuzzyEnEng, false},
+    {"fuzzy_in_ing", &wetype_config::InputConfig::fuzzyInIng, false},
+    {"fuzzy_on_ong", &wetype_config::InputConfig::fuzzyOnOng, false},
+    {"fuzzy_huang_wang", &wetype_config::InputConfig::fuzzyHuangWang, false},
+    {"fuzzy_un_ong", &wetype_config::InputConfig::fuzzyUnOng, false},
+    {"fuzzy_un_iong", &wetype_config::InputConfig::fuzzyUnIong, false},
+    {"fuzzy_an_ai", &wetype_config::InputConfig::fuzzyAnAi, false},
+    {"fuzzy_eng_ong", &wetype_config::InputConfig::fuzzyEngOng, false},
+};
+
 void writeEngineOptionFields(json_object *json,
                              const wetype_config::InputConfig &input) {
-  wire::put(json, "cloud_candidates", bool(*input.cloudCandidates));
-  wire::put(json, "smart_input", bool(*input.smartInput));
-  wire::put(json, "emoji_recommend", bool(*input.emojiRecommend));
-  wire::put(json, "normal_emoji", bool(*input.normalEmoji));
-  wire::put(json, "kaomoji", bool(*input.kaomoji));
-  wire::put(json, "symbol_emoji", bool(*input.symbolEmoji));
-  wire::put(json, "fuzzy_nl", bool(*input.fuzzyNl));
-  wire::put(json, "fuzzy_rl", bool(*input.fuzzyRl));
-  wire::put(json, "fuzzy_hf", bool(*input.fuzzyHf));
-  wire::put(json, "fuzzy_gk", bool(*input.fuzzyGk));
-  wire::put(json, "fuzzy_an_ang", bool(*input.fuzzyAnAng));
-  wire::put(json, "fuzzy_ian_iang", bool(*input.fuzzyIanIang));
-  wire::put(json, "fuzzy_uan_uang", bool(*input.fuzzyUanUang));
-  wire::put(json, "fuzzy_c_ch", bool(*input.fuzzyCCh));
-  wire::put(json, "fuzzy_s_sh", bool(*input.fuzzySSh));
-  wire::put(json, "fuzzy_z_zh", bool(*input.fuzzyZZh));
-  wire::put(json, "fuzzy_hui_fei", bool(*input.fuzzyHuiFei));
-  wire::put(json, "fuzzy_en_eng", bool(*input.fuzzyEnEng));
-  wire::put(json, "fuzzy_in_ing", bool(*input.fuzzyInIng));
-  wire::put(json, "fuzzy_on_ong", bool(*input.fuzzyOnOng));
-  wire::put(json, "fuzzy_huang_wang", bool(*input.fuzzyHuangWang));
-  wire::put(json, "fuzzy_un_ong", bool(*input.fuzzyUnOng));
-  wire::put(json, "fuzzy_un_iong", bool(*input.fuzzyUnIong));
-  wire::put(json, "fuzzy_an_ai", bool(*input.fuzzyAnAi));
-  wire::put(json, "fuzzy_eng_ong", bool(*input.fuzzyEngOng));
+  for (const auto &spec : kEngineBoolOptions)
+    wire::put(json, spec.key, bool(*(input.*spec.member)));
 }
 
 } // namespace
@@ -138,36 +149,13 @@ LoadedSettings loadSettingsIntoConfig(wetype_config::WeTypeConfig &config) {
       !json_object_get_boolean(wire::get(j.get(), "standalone"));
 
   auto *input = config.input.mutableValue();
-  input->smartInput.setValue(boolSetting("smart_input", true));
-  input->emojiRecommend.setValue(boolSetting("emoji_recommend", true));
-  input->normalEmoji.setValue(boolSetting("normal_emoji", true));
-  input->kaomoji.setValue(boolSetting("kaomoji", true));
-  input->symbolEmoji.setValue(boolSetting("symbol_emoji", true));
+  for (const auto &spec : kEngineBoolOptions)
+    (input->*spec.member).setValue(boolSetting(spec.key, spec.fallback));
   input->chinesePunctuation.setValue(result.chinesePunctuation);
   input->defaultLanguage.setValue(
       wire::str(j.get(), "default_language") == "english"
           ? wetype_config::DefaultLanguage::English
           : wetype_config::DefaultLanguage::Chinese);
-  input->fuzzyNl.setValue(boolSetting("fuzzy_nl", false));
-  input->fuzzyRl.setValue(boolSetting("fuzzy_rl", false));
-  input->fuzzyHf.setValue(boolSetting("fuzzy_hf", false));
-  input->fuzzyGk.setValue(boolSetting("fuzzy_gk", false));
-  input->fuzzyAnAng.setValue(boolSetting("fuzzy_an_ang", false));
-  input->fuzzyIanIang.setValue(boolSetting("fuzzy_ian_iang", false));
-  input->fuzzyUanUang.setValue(boolSetting("fuzzy_uan_uang", false));
-  input->fuzzyCCh.setValue(boolSetting("fuzzy_c_ch", false));
-  input->fuzzySSh.setValue(boolSetting("fuzzy_s_sh", false));
-  input->fuzzyZZh.setValue(boolSetting("fuzzy_z_zh", false));
-  input->fuzzyHuiFei.setValue(boolSetting("fuzzy_hui_fei", false));
-  input->fuzzyEnEng.setValue(boolSetting("fuzzy_en_eng", false));
-  input->fuzzyInIng.setValue(boolSetting("fuzzy_in_ing", false));
-  input->fuzzyOnOng.setValue(boolSetting("fuzzy_on_ong", false));
-  input->fuzzyHuangWang.setValue(boolSetting("fuzzy_huang_wang", false));
-  input->fuzzyUnOng.setValue(boolSetting("fuzzy_un_ong", false));
-  input->fuzzyUnIong.setValue(boolSetting("fuzzy_un_iong", false));
-  input->fuzzyAnAi.setValue(boolSetting("fuzzy_an_ai", false));
-  input->fuzzyEngOng.setValue(boolSetting("fuzzy_eng_ong", false));
-  input->cloudCandidates.setValue(boolSetting("cloud_candidates", true));
   input->standalone.setValue(!result.networkEnabled);
   input->passwordProtection.setValue(boolSetting("password_protection", true));
 
@@ -190,7 +178,9 @@ LoadedSettings loadSettingsIntoConfig(wetype_config::WeTypeConfig &config) {
 
   for (const char *key :
        {"page_size", "vertical", "preedit_position", "chinese_punctuation",
-        "password_protection"})
+        "default_language", "password_protection", "language_switch_keys",
+        "half_full_switch", "half_full_keys", "traditional_switch",
+        "traditional_switch_keys"})
     if (j && json_object_is_type(j.get(), json_type_object))
       json_object_object_del(j.get(), key);
   result.engineSettings = std::move(j);
@@ -242,29 +232,14 @@ void saveConfigToFile(const wetype_config::WeTypeConfig &config) {
 
 bool isFrontendOnlyConfigChange(const wetype_config::WeTypeConfig &before,
                                 const wetype_config::WeTypeConfig &after) {
-  auto copy = after;
-  copy.appearance.mutableValue()->pageSize.setValue(
-      *before.appearance->pageSize);
-  copy.appearance.mutableValue()->vertical.setValue(
-      *before.appearance->vertical);
-  copy.appearance.mutableValue()->preeditPosition.setValue(
-      *before.appearance->preeditPosition);
-  copy.input.mutableValue()->chinesePunctuation.setValue(
-      *before.input->chinesePunctuation);
-  copy.input.mutableValue()->defaultLanguage.setValue(
-      *before.input->defaultLanguage);
-  copy.input.mutableValue()->passwordProtection.setValue(
-      *before.input->passwordProtection);
-  copy.shortcuts.mutableValue()->languageSwitchKeys.setValue(
-      *before.shortcuts->languageSwitchKeys);
-  copy.shortcuts.mutableValue()->halfFull.setValue(*before.shortcuts->halfFull);
-  copy.shortcuts.mutableValue()->halfFullKeys.setValue(
-      *before.shortcuts->halfFullKeys);
-  copy.shortcuts.mutableValue()->traditionalSwitch.setValue(
-      *before.shortcuts->traditionalSwitch);
-  copy.shortcuts.mutableValue()->traditionalSwitchKeys.setValue(
-      *before.shortcuts->traditionalSwitchKeys);
-  return copy == before;
+  const auto &lhs = *before.input;
+  const auto &rhs = *after.input;
+  if (*lhs.standalone != *rhs.standalone)
+    return false;
+  return std::all_of(std::begin(kEngineBoolOptions),
+                     std::end(kEngineBoolOptions), [&](const auto &spec) {
+                       return *(lhs.*spec.member) == *(rhs.*spec.member);
+                     });
 }
 
 void appendEngineConfigFields(json_object *json,

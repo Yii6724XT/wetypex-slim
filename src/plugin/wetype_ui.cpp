@@ -210,6 +210,19 @@ std::string WeType::subModeLabelImpl(const InputMethodEntry &,
                     : s->traditional ? "繁" : "中";
 }
 
+void WeType::applyBackendConfig() {
+  if (networkEnabled_)
+    startSync();
+  else
+    stopSync();
+  stop();
+  invalidateSessions();
+  if (!start()) {
+    failed_ = true;
+    scheduleRestart();
+  }
+}
+
 void WeType::setConfig(const RawConfig &raw) {
   const auto before = config_;
   config_.load(raw, true);
@@ -218,17 +231,7 @@ void WeType::setConfig(const RawConfig &raw) {
     refreshPresentation();
     return;
   }
-  if (networkEnabled_) {
-    startSync();
-  } else {
-    stopSync();
-  }
-  stop();
-  invalidateSessions();
-  if (!start()) {
-    failed_ = true;
-    scheduleRestart();
-  }
+  applyBackendConfig();
 }
 
 void WeType::setConfigForInputMethod(const InputMethodEntry &,
@@ -245,16 +248,7 @@ void WeType::reloadConfig() {
     refreshPresentation();
     return;
   }
-  if (networkEnabled_)
-    startSync();
-  else
-    stopSync();
-  stop();
-  invalidateSessions();
-  if (!start()) {
-    failed_ = true;
-    scheduleRestart();
-  }
+  applyBackendConfig();
 }
 
 } // namespace wetypex
