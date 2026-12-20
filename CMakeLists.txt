@@ -97,6 +97,7 @@ add_custom_target(wetypex-wcwss-bridge ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/w
 add_library(wetypex-frontend STATIC
   src/frontend/punctuation.cpp
   src/frontend/settings.cpp
+  src/frontend/key_binding.cpp
   src/frontend/backend_client.cpp
   src/frontend/session_state.cpp)
 set_target_properties(wetypex-frontend PROPERTIES
