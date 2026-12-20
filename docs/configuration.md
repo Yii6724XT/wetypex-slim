@@ -34,9 +34,7 @@ WeTypeX-Slim 不提供独立图形设置窗口，所有输入法选项统一通�
 
 | 选项 | `config.json` 键 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| 使用 Shift 切换中英文 | `shift_switch` | `true` | 单独按下并松开 Shift |
-| 使用 Ctrl 切换中英文 | `ctrl_switch` | `false` | 单独按下并松开 Ctrl |
-| 中英文切换按键 | `language_switch_keys` | `Shift_L` | 自定义切换键列表 |
+| 中英文切换按键 | `language_switch_keys` | `Shift_L Shift_R` | 自定义切换键列表 |
 | 全半角输入切换 | `half_full_switch` | `false` | 是否启用快捷键 |
 | 全半角输入切换按键 | `half_full_keys` | `Shift+space` | 切换全角/半角 |
 | 简繁体输入切换 | `traditional_switch` | `false` | 是否启用快捷键 |

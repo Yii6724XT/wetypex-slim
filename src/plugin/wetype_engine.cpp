@@ -39,12 +39,12 @@ WeType::WeType(Instance *instance)
                      (key.key().check(candidate) ||
                       key.key().isReleaseOfModifier(candidate));
             });
-        const bool languageModifier =
+        const bool trackedShift =
             !explicitGlobalModifier &&
-            (((sym == FcitxKey_Shift_L || sym == FcitxKey_Shift_R) &&
-              *config_.shortcuts->shiftSwitch) ||
-             ((sym == FcitxKey_Control_L || sym == FcitxKey_Control_R) &&
-              *config_.shortcuts->ctrlSwitch));
+            (sym == FcitxKey_Shift_L || sym == FcitxKey_Shift_R) &&
+            s->pressedShifts != 0;
+        const bool matchedLanguageSwitch =
+            !explicitGlobalModifier && languageSwitchKey(key.key());
         const bool pendingSwitch =
             key.isRelease() && s->modifierCandidate.isModifier() &&
             languageSwitchKey(s->modifierCandidate) &&
@@ -52,8 +52,8 @@ WeType::WeType(Instance *instance)
         const bool compositionShortcut =
             !s->english && !s->preedit.empty() && !key.key().isModifier() &&
             compositionShortcutKey(key.key());
-        if (!languageModifier && !languageSwitchKey(key.key()) &&
-            !pendingSwitch && !compositionShortcut)
+        if (!matchedLanguageSwitch && !pendingSwitch && !trackedShift &&
+            !compositionShortcut)
           return;
         if (key.key().isModifier() && !replayingKeys_) {
           auto modifier = key;
@@ -130,12 +130,6 @@ bool WeType::deferUntilCandidates(State *s, KeyEvent &event) {
 }
 
 bool WeType::languageSwitchKey(const Key &key) const {
-  if (bareModifier(key)) {
-    if (key.sym() == FcitxKey_Shift_L || key.sym() == FcitxKey_Shift_R)
-      return *config_.shortcuts->shiftSwitch;
-    if (key.sym() == FcitxKey_Control_L || key.sym() == FcitxKey_Control_R)
-      return *config_.shortcuts->ctrlSwitch;
-  }
   return key.checkKeyList(*config_.shortcuts->languageSwitchKeys);
 }
 

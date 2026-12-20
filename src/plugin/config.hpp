@@ -57,13 +57,11 @@ FCITX_CONFIGURATION(
 
 FCITX_CONFIGURATION(
     ShortcutConfig,
-    Option<bool> shiftSwitch{this, "ShiftSwitch", "使用 Shift 切换中英文", true};
-    Option<bool> ctrlSwitch{this, "CtrlSwitch", "使用 Ctrl 切换中英文", false};
     KeyListOption languageSwitchKeys{
         this,
         "LanguageSwitchKeys",
         "中英文切换按键",
-        {Key("Shift_L")},
+        {Key("Shift_L"), Key("Shift_R")},
         KeyListConstrain({KeyConstrainFlag::AllowModifierLess,
                           KeyConstrainFlag::AllowModifierOnly})};
     Option<bool> halfFull{this, "HalfFull", "全半角输入切换", false};

@@ -180,8 +180,6 @@ LoadedSettings loadSettingsIntoConfig(wetype_config::WeTypeConfig &config) {
           : wetype_config::PreeditPosition::Client);
 
   auto *shortcuts = config.shortcuts.mutableValue();
-  shortcuts->shiftSwitch.setValue(boolSetting("shift_switch", true));
-  shortcuts->ctrlSwitch.setValue(boolSetting("ctrl_switch", false));
   shortcuts->halfFull.setValue(boolSetting("half_full_switch", false));
   shortcuts->traditionalSwitch.setValue(
       boolSetting("traditional_switch", false));
@@ -229,8 +227,6 @@ void saveConfigToFile(const wetype_config::WeTypeConfig &config) {
                             : "client"));
 
   const auto &shortcuts = *config.shortcuts;
-  wire::put(json.get(), "shift_switch", bool(*shortcuts.shiftSwitch));
-  wire::put(json.get(), "ctrl_switch", bool(*shortcuts.ctrlSwitch));
   wire::put(json.get(), "half_full_switch", bool(*shortcuts.halfFull));
   wire::put(json.get(), "traditional_switch",
             bool(*shortcuts.traditionalSwitch));
@@ -259,10 +255,6 @@ bool isFrontendOnlyConfigChange(const wetype_config::WeTypeConfig &before,
       *before.input->defaultLanguage);
   copy.input.mutableValue()->passwordProtection.setValue(
       *before.input->passwordProtection);
-  copy.shortcuts.mutableValue()->shiftSwitch.setValue(
-      *before.shortcuts->shiftSwitch);
-  copy.shortcuts.mutableValue()->ctrlSwitch.setValue(
-      *before.shortcuts->ctrlSwitch);
   copy.shortcuts.mutableValue()->languageSwitchKeys.setValue(
       *before.shortcuts->languageSwitchKeys);
   copy.shortcuts.mutableValue()->halfFull.setValue(*before.shortcuts->halfFull);
