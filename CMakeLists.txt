@@ -20,10 +20,18 @@ set(WETYPE_DATA_DIR "${CMAKE_INSTALL_FULL_DATADIR}/wetypex-slim")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Fcitx5Core 5.1 REQUIRED)
-find_package(Fcitx5Config REQUIRED)
-find_package(Fcitx5Utils REQUIRED)
+option(ENABLE_FCITX5 "Build Fcitx5 input method plugin" ON)
+option(ENABLE_IBUS "Build IBus input method engine" ON)
+
+if(ENABLE_FCITX5)
+  find_package(Fcitx5Core 5.1 REQUIRED)
+  find_package(Fcitx5Config REQUIRED)
+  find_package(Fcitx5Utils REQUIRED)
+endif()
 find_package(PkgConfig REQUIRED)
+if(ENABLE_IBUS)
+  pkg_check_modules(WETYPE_IBUS REQUIRED IMPORTED_TARGET ibus-1.0 glib-2.0 gio-2.0)
+endif()
 pkg_check_modules(JSONC REQUIRED IMPORTED_TARGET json-c)
 pkg_check_modules(WETYPE_WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
 find_package(Threads REQUIRED)
@@ -110,19 +118,33 @@ target_compile_definitions(wetypex-frontend PRIVATE
 target_compile_options(wetypex-frontend PRIVATE -Wall -Wextra)
 
 # Fcitx5 input method plugin (C++20 for Fcitx5 >= 5.1)
-add_library(wetypex MODULE
-  src/fcitx5/settings_bridge.cpp
-  src/fcitx5/wetype_backend.cpp
-  src/fcitx5/wetype_ui.cpp
-  src/fcitx5/wetype_engine.cpp
-  src/fcitx5/wetype_keys.cpp)
-set_target_properties(wetypex PROPERTIES PREFIX "" CXX_STANDARD 20)
-target_link_libraries(wetypex PRIVATE wetypex-frontend Fcitx5::Core Fcitx5::Config Fcitx5::Utils
-  PkgConfig::JSONC)
-target_compile_options(wetypex PRIVATE -Wall -Wextra)
+if(ENABLE_FCITX5)
+  add_library(wetypex MODULE
+    src/fcitx5/settings_bridge.cpp
+    src/fcitx5/wetype_backend.cpp
+    src/fcitx5/wetype_ui.cpp
+    src/fcitx5/wetype_engine.cpp
+    src/fcitx5/wetype_keys.cpp)
+  set_target_properties(wetypex PROPERTIES PREFIX "" CXX_STANDARD 20)
+  target_link_libraries(wetypex PRIVATE wetypex-frontend Fcitx5::Core Fcitx5::Config Fcitx5::Utils
+    PkgConfig::JSONC)
+  target_compile_options(wetypex PRIVATE -Wall -Wextra)
+  configure_file(data/wetypex-addon.conf.in wetypex-addon.conf @ONLY)
+endif()
+
+# IBus input method engine
+if(ENABLE_IBUS)
+  add_executable(ibus-engine-wetypex
+    src/ibus/main.cpp
+    src/ibus/engine_manager.cpp
+    src/ibus/ibus_engine.cpp)
+  target_link_libraries(ibus-engine-wetypex PRIVATE wetypex-frontend PkgConfig::WETYPE_IBUS PkgConfig::JSONC)
+  target_compile_definitions(ibus-engine-wetypex PRIVATE WETYPE_VERSION="${PROJECT_VERSION}")
+  target_compile_options(ibus-engine-wetypex PRIVATE -Wall -Wextra)
+  configure_file(data/wetypex-ibus.xml.in wetypex-ibus.xml @ONLY)
+endif()
 
 # Configured Python CLI and internal helper entry scripts
-configure_file(data/wetypex-addon.conf.in wetypex-addon.conf @ONLY)
 configure_file(scripts/wetypex.py.in wetypex @ONLY)
 execute_process(COMMAND chmod 755 "${CMAKE_CURRENT_BINARY_DIR}/wetypex"
   RESULT_VARIABLE chmod_result)
@@ -138,7 +160,18 @@ foreach(script backend syncd)
   endif()
 endforeach()
 
-install(TARGETS wetypex LIBRARY DESTINATION "${FCITX_INSTALL_ADDONDIR}")
+if(ENABLE_FCITX5)
+  install(TARGETS wetypex LIBRARY DESTINATION "${FCITX_INSTALL_ADDONDIR}")
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wetypex-addon.conf
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/addon RENAME wetypex.conf)
+  install(FILES data/wetypex-inputmethod.conf
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/inputmethod RENAME wetypex.conf)
+endif()
+if(ENABLE_IBUS)
+  install(TARGETS ibus-engine-wetypex RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR})
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wetypex-ibus.xml
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/ibus/component RENAME wetypex.xml)
+endif()
 install(TARGETS wetypex-engine-host RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim)
 install(TARGETS kqueue LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wetypex-locale.so
@@ -152,10 +185,6 @@ install(PROGRAMS
   ${CMAKE_CURRENT_BINARY_DIR}/wetypex-backend
   ${CMAKE_CURRENT_BINARY_DIR}/wetypex-syncd
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/wetypex-slim)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wetypex-addon.conf
-  DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/addon RENAME wetypex.conf)
-install(FILES data/wetypex-inputmethod.conf
-  DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/inputmethod RENAME wetypex.conf)
 install(DIRECTORY data/icons/hicolor/ DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
 install(CODE "
   if(NOT DEFINED ENV{DESTDIR} OR \"\$ENV{DESTDIR}\" STREQUAL \"\")

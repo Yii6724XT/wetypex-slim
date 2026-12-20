@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component>
+    <name>org.freedesktop.IBus.WeTypeX</name>
+    <description>WeTypeX Input Method Component</description>
+    <exec>@CMAKE_INSTALL_FULL_LIBEXECDIR@/ibus-engine-wetypex --ibus</exec>
+    <version>@PROJECT_VERSION@</version>
+    <author>WeTypeX maintainers</author>
+    <license>MIT</license>
+    <homepage>https://github.com/</homepage>
+    <textdomain>wetypex-slim</textdomain>
+    <engines>
+        <engine>
+            <name>wetypex</name>
+            <longname>WeTypeX</longname>
+            <description>WeTypeX Chinese input method (WeType engine)</description>
+            <language>zh_CN</language>
+            <license>MIT</license>
+            <author>WeTypeX maintainers</author>
+            <icon>wetypex-slim</icon>
+            <layout>us</layout>
+            <version>@PROJECT_VERSION@</version>
+            <textdomain>wetypex-slim</textdomain>
+            <rank>90</rank>
+            <icon_prop_key>InputMode</icon_prop_key>
+            <symbol>&#x4e2d;</symbol>
+        </engine>
+    </engines>
+</component>
