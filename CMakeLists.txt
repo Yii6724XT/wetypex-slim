@@ -137,7 +137,9 @@ if(ENABLE_IBUS)
   add_executable(ibus-engine-wetypex
     src/ibus/main.cpp
     src/ibus/engine_manager.cpp
-    src/ibus/ibus_engine.cpp)
+    src/ibus/ibus_engine.cpp
+    src/ibus/ibus_ui.cpp
+    src/ibus/ibus_keys.cpp)
   target_link_libraries(ibus-engine-wetypex PRIVATE wetypex-frontend PkgConfig::WETYPE_IBUS PkgConfig::JSONC)
   target_compile_definitions(ibus-engine-wetypex PRIVATE WETYPE_VERSION="${PROJECT_VERSION}")
   target_compile_options(ibus-engine-wetypex PRIVATE -Wall -Wextra)
