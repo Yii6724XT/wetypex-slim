@@ -95,7 +95,6 @@ class WeType : public fcitx::InputMethodEngineV2 {
   bool commitSymbol(fcitx::InputContext *ic, State *s, char ascii,
                     bool asciiMode);
   bool deferUntilCandidates(State *s, fcitx::KeyEvent &event);
-  static bool firstCandidateMatchesSpelling(const State *s);
   bool languageSwitchKey(const fcitx::Key &key) const;
   bool compositionShortcutKey(const fcitx::Key &key) const;
   void switchLanguage(fcitx::InputContext *ic, State *s);
@@ -107,8 +106,7 @@ class WeType : public fcitx::InputMethodEngineV2 {
                                   fcitx::KeyEvent &e);
   bool handleNavigationKey(fcitx::InputContext *ic, State *s,
                            const fcitx::Key &key, fcitx::KeySym sym,
-                           bool keypadOperator, bool address,
-                           fcitx::KeyEvent &e);
+                           bool keypadOperator, fcitx::KeyEvent &e);
   bool handleEditingKey(fcitx::InputContext *ic, State *s, fcitx::KeySym sym,
                         fcitx::KeyEvent &e);
   void handleCharacterAndPunctuation(fcitx::InputContext *ic, State *s,

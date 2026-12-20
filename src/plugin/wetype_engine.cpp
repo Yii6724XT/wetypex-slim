@@ -10,7 +10,6 @@
 #include <fcitx/inputmethodentry.h>
 #include <fcitx/inputpanel.h>
 #include <fcitx/statusarea.h>
-#include <strings.h>
 #include <utility>
 
 namespace wetypex {
@@ -151,15 +150,6 @@ bool WeType::deferUntilCandidates(State *s, KeyEvent &event) {
   s->selectionPending = true;
   event.filterAndAccept();
   return true;
-}
-
-bool WeType::firstCandidateMatchesSpelling(const State *s) {
-  if (s->candidateCursor || !candidateArraySize(s->candidates.get()))
-    return false;
-  auto *word = json_object_array_get_idx(s->candidates.get(), 0);
-  return json_object_is_type(word, json_type_string) &&
-         size_t(json_object_get_string_len(word)) == s->preedit.size() &&
-         !strcasecmp(json_object_get_string(word), s->preedit.c_str());
 }
 
 bool WeType::languageSwitchKey(const Key &key) const {

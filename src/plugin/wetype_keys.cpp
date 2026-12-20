@@ -1,7 +1,6 @@
 #include "text_helpers.hpp"
 #include "wetype.hpp"
 #include <algorithm>
-#include <fcitx-utils/capabilityflags.h>
 #include <fcitx-utils/misc.h>
 #include <fcitx-utils/utf8.h>
 #include <fcitx/globalconfig.h>
@@ -95,7 +94,7 @@ bool WeType::handleModifierAndShortcuts(InputContext *ic, State *s,
 }
 
 bool WeType::handleNavigationKey(InputContext *ic, State *s, const Key &key,
-                                 KeySym sym, bool keypadOperator, bool address,
+                                 KeySym sym, bool keypadOperator,
                                  KeyEvent &e) {
   const bool pageDown =
       sym == FcitxKey_Page_Down ||
@@ -105,7 +104,7 @@ bool WeType::handleNavigationKey(InputContext *ic, State *s, const Key &key,
   const bool pageUp =
       sym == FcitxKey_Page_Up ||
       key.checkKeyList(instance_->globalConfig().defaultPrevPage()) ||
-      (!keypadOperator && !address && sym == FcitxKey_minus) ||
+      (!keypadOperator && sym == FcitxKey_minus) ||
       sym == FcitxKey_bracketleft;
   const bool previousCandidate =
       key.checkKeyList(instance_->globalConfig().defaultPrevCandidate()) ||
@@ -351,31 +350,8 @@ void WeType::keyEvent(const InputMethodEntry &, KeyEvent &e) {
     return;
   }
 
-  const bool editableSpelling = composing && !s->editableBegin && !s->fullWidth;
-  const bool address =
-      editableSpelling &&
-      (ic->capabilityFlags().test(CapabilityFlag::Email) ||
-       ic->capabilityFlags().test(CapabilityFlag::Url) ||
-       s->preedit.find_first_of("@._+-") != std::string::npos);
-
-  if (composing &&
-      handleNavigationKey(ic, s, key, sym, keypadOperator, address, e))
+  if (composing && handleNavigationKey(ic, s, key, sym, keypadOperator, e))
     return;
-
-  const bool addressSeparator =
-      sym == FcitxKey_period || sym == FcitxKey_underscore ||
-      sym == FcitxKey_plus || sym == FcitxKey_minus;
-  if (editableSpelling && !commandModifiers && !keypadOperator &&
-      (addressSeparator || sym == FcitxKey_at ||
-       (address && sym >= FcitxKey_0 && sym <= FcitxKey_9))) {
-    const bool literal = address || sym == FcitxKey_at;
-    if (!literal && deferUntilCandidates(s, e))
-      return;
-    if (literal || firstCandidateMatchesSpelling(s)) {
-      typeCharacter(ic, s, char(sym), e);
-      return;
-    }
-  }
   if (composing &&
       (sym == FcitxKey_space || (sym >= FcitxKey_1 && sym <= FcitxKey_9))) {
     if (selectByKey(ic, sym == FcitxKey_space ? -1 : int(sym - FcitxKey_1)))
