@@ -177,7 +177,7 @@ void WeType::moveHorizontalCandidate(CommonCandidateList &list,
 
 std::string WeType::modeDescription(const State *s) const {
   return std::string(s->english
-                         ? (s->capsLock ? "英文 · 大写锁定" : "英文")
+                         ? "英文"
                          : (s->traditional ? "中文 · 繁体" : "中文 · 简体")) +
          (s->fullWidth ? " · 全角" : " · 半角") +
          (s->english || (!s->fullWidth && !chinesePunctuation_)
@@ -198,8 +198,7 @@ std::string WeType::subMode(const InputMethodEntry &, InputContext &ic) {
 std::string WeType::subModeIconImpl(const InputMethodEntry &,
                                     InputContext &ic) {
   const auto *s = state(&ic);
-  return s->english ? (s->capsLock ? "wetypex-slim-en-caps"
-                                   : "wetypex-slim-en")
+  return s->english ? "wetypex-slim-en"
                     : s->traditional ? "wetypex-slim-traditional"
                                      : "wetypex-slim-zh";
 }
@@ -207,7 +206,7 @@ std::string WeType::subModeIconImpl(const InputMethodEntry &,
 std::string WeType::subModeLabelImpl(const InputMethodEntry &,
                                      InputContext &ic) {
   const auto *s = state(&ic);
-  return s->english ? (s->capsLock ? "A" : "a")
+  return s->english ? "a"
                     : s->traditional ? "繁" : "中";
 }
 

@@ -34,7 +34,6 @@ class WeType : public fcitx::InputMethodEngineV2 {
   fcitx::Instance *instance_;
   uint64_t nextId_ = 0;
   fcitx::FactoryFor<State> factory_;
-  fcitx::Connection xkbStateConnection_;
   std::map<uint64_t, fcitx::TrackableObjectReference<fcitx::InputContext>>
       contexts_;
   pid_t child_ = -1;
@@ -90,7 +89,6 @@ class WeType : public fcitx::InputMethodEngineV2 {
   // Input / key handling helpers (wetype_keys.cpp)
   State *state(fcitx::InputContext *ic);
   bool passwordBlocked(fcitx::InputContext *ic) const;
-  static void setCapsLock(fcitx::InputContext *ic, State *s, bool locked);
   std::string resolveSymbol(State *s, char ascii, bool asciiMode) const;
   bool commitSymbol(fcitx::InputContext *ic, State *s, char ascii,
                     bool asciiMode);

@@ -5,9 +5,7 @@
 #include <fcitx-utils/key.h>
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputcontextproperty.h>
-#include <optional>
 #include <string>
-#include <tuple>
 #include <vector>
 
 namespace wetypex {
@@ -33,7 +31,6 @@ struct State : fcitx::InputContextProperty {
   bool doubleQuoteLeft = true, singleQuoteLeft = true;
   bool english = false, fullWidth = false, traditional = false;
   bool languageInitialized = false;
-  bool capsLock = false, capsLockFromDisplay = false;
   uint8_t pressedShifts = 0;
   bool selectionPending = false;
   std::vector<DeferredKey> deferredKeys;
@@ -50,11 +47,6 @@ inline void clearDisplayState(State *state) {
   state->displayCursor = 0;
   state->editableBegin = 0;
   state->cursorStops.clear();
-}
-
-inline bool lockedCaps(
-    const std::optional<std::tuple<uint32_t, uint32_t, uint32_t>> &mask) {
-  return mask && (std::get<2>(*mask) & uint32_t(fcitx::KeyState::CapsLock));
 }
 
 template <typename T> struct ScopedRestore {

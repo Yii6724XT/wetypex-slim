@@ -24,9 +24,6 @@ void WeType::typeCharacter(InputContext *ic, State *s, char character,
 bool WeType::handleModifierAndShortcuts(InputContext *ic, State *s,
                                         const Key &key, KeySym sym,
                                         KeyEvent &e) {
-  if (!s->capsLockFromDisplay && !replayingKeys_ && !e.isRelease() &&
-      e.origKey().code() && e.origKey().sym() != FcitxKey_Caps_Lock)
-    setCapsLock(ic, s, e.origKey().states().test(KeyState::CapsLock));
   if (!replayingKeys_) {
     const uint8_t shift =
         sym == FcitxKey_Shift_L ? 1 : sym == FcitxKey_Shift_R ? 2 : 0;

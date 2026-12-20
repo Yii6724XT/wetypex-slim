@@ -9,8 +9,6 @@
 #include <fcitx/inputcontextmanager.h>
 #include <fcitx/inputmethodentry.h>
 #include <fcitx/inputpanel.h>
-#include <fcitx/statusarea.h>
-#include <utility>
 
 namespace wetypex {
 using namespace fcitx;
@@ -20,21 +18,6 @@ WeType::WeType(Instance *instance)
       factory_([this](InputContext &ic) { return new State(++nextId_, ic); }) {
   reloadSettings();
   instance_->inputContextManager().registerProperty("wetypexState", &factory_);
-  xkbStateConnection_ = instance_->connect<Instance::XkbStateMaskChanged>(
-      [this](const std::string &display, const auto &, const auto &mask) {
-        auto *ic = instance_->lastFocusedInputContext();
-        if (!ic || !ic->hasFocus() || ic->display() != display ||
-            passwordBlocked(ic))
-          return;
-        const auto *entry = instance_->inputMethodEntry(ic);
-        if (!entry || entry->uniqueName() != "wetypex")
-          return;
-        auto *s = state(ic);
-        if (!s->active)
-          return;
-        s->capsLockFromDisplay = mask.has_value();
-        setCapsLock(ic, s, lockedCaps(mask));
-      });
   languageModifierWatcher_ = instance_->watchEvent(
       EventType::InputContextKeyEvent, EventWatcherPhase::PreInputMethod,
       [this](Event &event) {
@@ -93,7 +76,6 @@ WeType::WeType(Instance *instance)
 }
 
 WeType::~WeType() {
-  xkbStateConnection_.disconnect();
   languageModifierWatcher_.reset();
   timer_.reset();
   stop();
@@ -109,11 +91,6 @@ State *WeType::state(InputContext *ic) {
 bool WeType::passwordBlocked(InputContext *ic) const {
   return *config_.input->passwordProtection &&
          ic->capabilityFlags().test(CapabilityFlag::Password);
-}
-
-void WeType::setCapsLock(InputContext *ic, State *s, bool locked) {
-  if (std::exchange(s->capsLock, locked) != locked && s->english)
-    ic->updateUserInterface(UserInterfaceComponent::StatusArea);
 }
 
 std::string WeType::resolveSymbol(State *s, char ascii, bool asciiMode) const {
@@ -205,11 +182,6 @@ void WeType::activate(const InputMethodEntry &, InputContextEvent &e) {
     stopSync();
   auto *ic = e.inputContext();
   auto *current = state(ic);
-  current->capsLock = current->capsLockFromDisplay = false;
-  if (const auto mask = instance_->xkbStateMask(ic->display())) {
-    current->capsLockFromDisplay = true;
-    current->capsLock = lockedCaps(mask);
-  }
   current->active = true;
   if (!current->languageInitialized ||
       e.type() == EventType::InputContextSwitchInputMethod) {
