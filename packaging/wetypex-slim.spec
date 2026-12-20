@@ -1,7 +1,7 @@
 Name:           wetypex-slim
 Version:        3.0.4.702
-Release:        3%{?dist}
-Summary:        Fcitx5 input method frontend for the WeType input engine
+Release:        4%{?dist}
+Summary:        Linux compatibility host, CLI/TUI, and backend for the WeType input engine
 
 License:        MIT AND ISC AND BSD-2-Clause
 ExclusiveArch:  x86_64
@@ -9,7 +9,6 @@ ExclusiveArch:  x86_64
 Source0:        %{name}-%{version}.tar.gz
 
 Requires:       bubblewrap
-Requires:       fcitx5-libs >= 5.1
 Requires:       json-c
 Requires:       libcurl >= 8.9
 Requires:       libcxx
@@ -24,7 +23,9 @@ BuildRequires:  fcitx5-devel >= 5.1
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
 BuildRequires:  git
+BuildRequires:  glib2-devel
 BuildRequires:  gzip
+BuildRequires:  ibus-devel
 BuildRequires:  json-c-devel
 BuildRequires:  libcurl-devel >= 8.9
 BuildRequires:  libcxx-devel
@@ -35,16 +36,36 @@ BuildRequires:  tar
 BuildRequires:  wayland-devel
 
 %description
-WeTypeX is an unofficial Fcitx5 input method plugin that loads the original
-WeType macOS x86-64 input engine through a Linux compatibility host. The
-upstream runtime is downloaded and verified separately by the user and is not
-included in this package.
+WeTypeX-Slim provides a Linux x86-64 compatibility host, sandboxed backend,
+clipboard sync daemon, shared icons, and management CLI/TUI for the original
+WeType macOS x86-64 input engine. The upstream runtime is downloaded and
+verified separately by the user and is not included in this package.
+
+Install fcitx5-wetypex or ibus-wetypex to integrate with Fcitx5 or IBus.
+
+%package -n fcitx5-wetypex
+Summary:        Fcitx5 input method frontend for WeTypeX-Slim
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+Requires:       fcitx5-libs >= 5.1
+Supplements:    (%{name} and fcitx5)
+
+%description -n fcitx5-wetypex
+Fcitx5 5.1+ input method plugin for WeTypeX-Slim.
+
+%package -n ibus-wetypex
+Summary:        IBus input method frontend for WeTypeX-Slim
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+Requires:       ibus
+Supplements:    (%{name} and ibus)
+
+%description -n ibus-wetypex
+IBus input method engine and component descriptor for WeTypeX-Slim.
 
 %prep
 %autosetup -n %{name}-%{version}
 
 %build
-%cmake -DCMAKE_BUILD_TYPE=Release
+%cmake -DCMAKE_BUILD_TYPE=Release -DENABLE_FCITX5=ON -DENABLE_IBUS=ON
 %cmake_build
 
 %install
@@ -58,8 +79,6 @@ included in this package.
 
 %{_bindir}/wetypex
 
-%{_libdir}/fcitx5/wetypex.so
-
 %{_libdir}/wetypex-slim/wetypex-engine-host
 %{_libdir}/wetypex-slim/libkqueue.so*
 %{_libdir}/wetypex-slim/locale.so
@@ -68,8 +87,6 @@ included in this package.
 %{_libdir}/wetypex-slim/wetypex-backend
 %{_libdir}/wetypex-slim/wetypex-syncd
 
-%{_datadir}/fcitx5/addon/wetypex.conf
-%{_datadir}/fcitx5/inputmethod/wetypex.conf
 %{_datadir}/icons/hicolor/*/apps/wetypex-slim*.png
 %{_datadir}/icons/hicolor/scalable/apps/wetypex-slim*.svg
 
@@ -77,7 +94,21 @@ included in this package.
 %{_datadir}/wetypex-slim/runtime-profiles.json
 %{_datadir}/wetypex-slim/wetypex_cli/
 
+%files -n fcitx5-wetypex
+%{_libdir}/fcitx5/wetypex.so
+%{_datadir}/fcitx5/addon/wetypex.conf
+%{_datadir}/fcitx5/inputmethod/wetypex.conf
+
+%files -n ibus-wetypex
+%{_libexecdir}/ibus-engine-wetypex
+%{_datadir}/ibus/component/wetypex.xml
+
 %changelog
+* Sun Dec 20 2026 WeTypeX maintainers <noreply@localhost> - 3.0.4.702-4
+- Split RPM into wetypex-slim, fcitx5-wetypex, and ibus-wetypex
+- Add shared wetypex-frontend core, IBus frontend, and curses TUI/config CLI
+- Remove address heuristic, CapsLock tray indicator, and redundant Shift/Ctrl toggles
+
 * Sat Dec 19 2026 WeTypeX maintainers <noreply@localhost> - 3.0.4.702-3
 - Add configurable password input field protection switch
 - Implement dispatch_async_f shim to avoid engine host crash on cloud

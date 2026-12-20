@@ -1,6 +1,6 @@
 # WeTypeX-Slim
 
-WeTypeX-Slim 是原始项目 https://github.com/panxuc/fcitx5-wetypex 的精简自维护版本，在 Linux x86-64 上通过 **Fcitx5** 使用微信输入法原版输入核心。
+WeTypeX-Slim 是原始项目 https://github.com/panxuc/fcitx5-wetypex 的精简自维护版本，在 Linux x86-64 上通过 **Fcitx5** 或 **IBus** 使用微信输入法原版输入核心。
 
 > [!IMPORTANT]
 > 本项目为非官方第三方开源兼容层，仅供个人学习交流使用；不包含、不分发任何微信输入法专有二进制或资源，原版运行时需用户自行从官方下载服务获取并遵守其使用条款。开启云候选或跨设备同步时会访问官方服务，单机模式可完全离线运行。
@@ -21,7 +21,7 @@ WeTypeX-Slim 是原始项目 https://github.com/panxuc/fcitx5-wetypex 的精简�
 
 ## 编译与安装
 
-目标环境：Linux x86-64（需 CPU 支持 AVX + AES-NI/AVX2）、Fcitx5 `>= 5.1`、`clang++`/`libc++`、Qt6 `Gui`（仅用于跨设备剪贴板助手 `wetypex-clipboard-set`）、`bwrap`、`wl-clipboard`。
+目标环境：Linux x86-64（需 CPU 支持 AVX + AES-NI/AVX2）、Fcitx5 `>= 5.1` 或 IBus、`clang++`/`libc++`、Qt6 `Gui`（仅用于跨设备剪贴板助手 `wetypex-clipboard-set`）、`bwrap`、`wl-clipboard`。
 
 ### 容器构建 RPM（Fedora 45 基线，推荐）
 
@@ -35,10 +35,14 @@ WeTypeX-Slim 是原始项目 https://github.com/panxuc/fcitx5-wetypex 的精简�
 ./packaging/container.sh rpm
 ```
 
-产物输出到 `dist/rpm/`（主包、`-debuginfo`、`-debugsource` 与 `.src.rpm`）。需要安装时执行：
+产物输出到 `dist/rpm/`（拆分为主包 `wetypex-slim`、前端包 `fcitx5-wetypex` 与 `ibus-wetypex`，以及对应的 `-debuginfo`、`-debugsource` 和 `.src.rpm`）。按需安装：
 
 ```bash
-sudo dnf install ./dist/rpm/wetypex-slim-*.x86_64.rpm
+# Fcitx5 用户
+sudo dnf install ./dist/rpm/wetypex-slim-*.x86_64.rpm ./dist/rpm/fcitx5-wetypex-*.x86_64.rpm
+
+# IBus 用户
+sudo dnf install ./dist/rpm/wetypex-slim-*.x86_64.rpm ./dist/rpm/ibus-wetypex-*.x86_64.rpm
 ```
 
 常用容器管理命令：
@@ -70,11 +74,11 @@ sudo dnf install ./dist/rpm/wetypex-slim-*.x86_64.rpm
 
 ```bash
 pkexec dnf install -y gcc gcc-c++ make cmake clang \
-  fcitx5-devel json-c-devel libcurl-devel \
+  fcitx5-devel ibus-devel glib2-devel json-c-devel libcurl-devel \
   libcxx-devel qt6-qtbase-devel wayland-devel
 ```
 
-配置、编译与安装（直接链接系统支持 WS/WSS 的 `libcurl >= 8.9`）：
+配置、编译与安装（直接链接系统支持 WS/WSS 的 `libcurl >= 8.9`，可通过 `-DENABLE_FCITX5=OFF` 或 `-DENABLE_IBUS=OFF` 按需只构建单一前端）：
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
@@ -96,29 +100,36 @@ wetypex runtime install --download --accept-upstream-license
 wetypex runtime check --transport
 ```
 
-输出显示核心输入校验与传输桥均通过即准备完成。随后重启 Fcitx5：
+输出显示核心输入校验与传输桥均通过即准备完成。随后按所选前端启用：
 
-```bash
-fcitx5 -r -d
-```
+- **Fcitx5**：执行 `fcitx5 -r -d`，再打开 `fcitx5-configtool` 将 **WeTypeX** 添加到当前输入法列表并保存。
+- **IBus**：执行 `ibus write-cache` 并重启 IBus/重新登录会话，在系统设置中添加 **WeTypeX**（`zh_CN`）。
 
-打开 `fcitx5-configtool`，将 **WeTypeX** 添加到当前输入法列表并保存。
+注意：Fcitx5 与 IBus 共用同一个 `backend.lock` 排他锁，请勿同时运行两个前端。
 
 ## 日常快捷键
 
 | 按键 | 作用 |
 | --- | --- |
-| `Shift` | 单独按下并松开切换中英文（可选改为 `Ctrl`） |
+| `Shift`（左/右） | 默认中英文切换按键（可在配置中自定义 `language_switch_keys`） |
 | `-` / `=`、`[` / `]`、`PageUp` / `PageDown` | 组合输入时上下翻页 |
 | `↑` / `↓`、`←` / `→`、`Home` / `End` | 候选高亮与组合内光标移动 |
 | `空格` / `1`–`9` / 鼠标点击 | 选词上屏 |
 | `Enter` / `Esc` | 提交原始编码 / 取消组合 |
-| `Shift + Space` | 全半角切换（默认关闭，可在 `fcitx5-configtool` 开启） |
-| `Ctrl + Shift + F` | 简繁体切换（默认关闭，可在 `fcitx5-configtool` 开启） |
+| `Shift + Space` | 全半角切换（默认关闭，可在 `fcitx5-configtool` 或 `wetypex` TUI 开启） |
+| `Ctrl + Shift + F` | 简繁体切换（默认关闭，可在 `fcitx5-configtool` 或 `wetypex` TUI 开启） |
 
 ## 常用命令
 
 ```bash
+# 无参数运行：打开交互式中文管理 TUI（设置 / 常用语 / 账户同步 / 状态与运行时）
+wetypex
+
+# 配置读写（支持 --json，保存后自动通知 Fcitx5 重载；IBus 端自动监听热重载）
+wetypex config list
+wetypex config get page_size
+wetypex config set page_size 7
+
 # 总览（所有查询/操作命令均支持 --json）
 wetypex status
 
