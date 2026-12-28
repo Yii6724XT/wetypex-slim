@@ -34,7 +34,7 @@ std::string withCursorMarker(const std::string &text, size_t byteCursor) {
 
 bool inlinePreeditEnabled(WeTypeIBusEngine *engine) {
   const auto &settings = EngineManager::instance().settings();
-  return settings.preeditPosition != fe::PreeditPosition::Candidate &&
+  return settings.ibusPreeditPosition != fe::PreeditPosition::Candidate &&
          (IBUS_ENGINE(engine)->client_capabilities & IBUS_CAP_PREEDIT_TEXT);
 }
 

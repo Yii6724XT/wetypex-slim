@@ -88,7 +88,7 @@ void applySettingsToFcitxConfig(const frontend::Settings &settings,
   appearance->pageSize.setValue(settings.pageSize);
   appearance->vertical.setValue(settings.vertical);
   appearance->preeditPosition.setValue(
-      settings.preeditPosition == frontend::PreeditPosition::Candidate
+      settings.fcitx5PreeditPosition == frontend::PreeditPosition::Candidate
           ? wetype_config::PreeditPosition::Candidate
           : wetype_config::PreeditPosition::Client);
 
@@ -102,8 +102,9 @@ void applySettingsToFcitxConfig(const frontend::Settings &settings,
 }
 
 frontend::Settings
-readSettingsFromFcitxConfig(const wetype_config::WeTypeConfig &config) {
-  frontend::Settings settings;
+readSettingsFromFcitxConfig(const wetype_config::WeTypeConfig &config,
+                            const frontend::Settings &base) {
+  frontend::Settings settings = base;
   const auto &input = *config.input;
   for (const auto &bridge : kEngineBoolBridge)
     settings.engine.*bridge.settingsMember =
@@ -118,7 +119,7 @@ readSettingsFromFcitxConfig(const wetype_config::WeTypeConfig &config) {
   const auto &appearance = *config.appearance;
   settings.pageSize = int(*appearance.pageSize);
   settings.vertical = bool(*appearance.vertical);
-  settings.preeditPosition =
+  settings.fcitx5PreeditPosition =
       *appearance.preeditPosition == wetype_config::PreeditPosition::Candidate
           ? frontend::PreeditPosition::Candidate
           : frontend::PreeditPosition::Client;

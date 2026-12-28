@@ -421,7 +421,7 @@ def _cmd_config_list(args) -> int:
     rows = [
         [
             spec.key,
-            spec.label,
+            config.spec_display_label(spec, include_frontend=True),
             config.format_option_value(spec, values[spec.key]),
             spec.group,
         ]
@@ -448,30 +448,30 @@ def _cmd_config_get(args) -> int:
 def _cmd_config_set(args) -> int:
     spec = config.get_spec(args.key)
     value = config.parse_option_value(spec, args.value)
-    values = config.load_config()
-    values[spec.key] = value
-    notified = config.save_config(values, notify=True)
+    notified = config.save_config({spec.key: value}, notify=True)
     if args.json:
         ui.print_json({"ok": True, "key": spec.key, "value": value, "reloaded": notified})
         return 0
     msg = f"已设置 {spec.key} = {config.format_option_value(spec, value)}"
     if notified:
         msg += "（已通知 Fcitx5 重载）"
+    elif spec.frontend == "ibus" and config.detect_active_frontend() == "ibus":
+        msg += "（IBus 将自动重载）"
     print(ui.ok_text(msg))
     return 0
 
 
 def _cmd_config_reset(args) -> int:
     spec = config.get_spec(args.key)
-    values = config.load_config()
-    values[spec.key] = spec.default
-    notified = config.save_config(values, notify=True)
+    notified = config.save_config({spec.key: spec.default}, notify=True)
     if args.json:
         ui.print_json({"ok": True, "key": spec.key, "value": spec.default, "reloaded": notified})
         return 0
     msg = f"已重置 {spec.key} 为默认值 {config.format_option_value(spec, spec.default)}"
     if notified:
         msg += "（已通知 Fcitx5 重载）"
+    elif spec.frontend == "ibus" and config.detect_active_frontend() == "ibus":
+        msg += "（IBus 将自动重载）"
     print(ui.ok_text(msg))
     return 0
 

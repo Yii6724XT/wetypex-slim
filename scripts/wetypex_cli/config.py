@@ -20,6 +20,19 @@ class OptionSpec:
     min_value: int | None = None
     max_value: int | None = None
     description: str = ""
+    frontend: str | None = None
+
+
+FRONTEND_LABELS: dict[str, str] = {
+    "fcitx5": "Fcitx5",
+    "ibus": "IBus",
+}
+
+
+def spec_display_label(spec: OptionSpec, *, include_frontend: bool) -> str:
+    if include_frontend and spec.frontend in FRONTEND_LABELS:
+        return f"{spec.label} ({FRONTEND_LABELS[spec.frontend]})"
+    return spec.label
 
 
 CONFIG_SPECS: tuple[OptionSpec, ...] = (
@@ -47,13 +60,24 @@ CONFIG_SPECS: tuple[OptionSpec, ...] = (
     OptionSpec("page_size", "每页候选数", "外观", "int", 5, min_value=3, max_value=9, description="候选窗每页显示数量 (3–9)"),
     OptionSpec("vertical", "候选词竖排", "外观", "bool", False, description="竖排显示候选词列表"),
     OptionSpec(
-        "preedit_position",
+        "fcitx5_preedit_position",
         "拼音显示位置",
         "外观",
         "enum",
         "client",
         choices=(("client", "输入框内"), ("candidate", "候选框内")),
-        description="组合拼音显示位置",
+        description="Fcitx5 组合拼音显示位置",
+        frontend="fcitx5",
+    ),
+    OptionSpec(
+        "ibus_preedit_position",
+        "拼音显示位置",
+        "外观",
+        "enum",
+        "candidate",
+        choices=(("client", "输入框内"), ("candidate", "候选框内")),
+        description="IBus 组合拼音显示位置",
+        frontend="ibus",
     ),
     # 快捷键
     OptionSpec("language_switch_keys", "中英文切换按键", "快捷键", "str", "Shift_L Shift_R", description="空格分隔的按键名列表"),
@@ -86,7 +110,64 @@ CONFIG_SPECS: tuple[OptionSpec, ...] = (
 SPECS_BY_KEY: dict[str, OptionSpec] = {spec.key: spec for spec in CONFIG_SPECS}
 
 
+def _match_env_frontend() -> str | None:
+    has_fcitx = False
+    has_ibus = False
+    for var in ("XMODIFIERS", "QT_IM_MODULE", "GTK_IM_MODULE", "IMSETTINGS_MODULE", "QT_IM_MODULES"):
+        raw = os.environ.get(var, "").lower()
+        if not raw:
+            continue
+        for token in raw.replace(";", " ").replace(",", " ").replace(":", " ").split():
+            cleaned = token.removeprefix("@im=")
+            if cleaned in ("fcitx", "fcitx5"):
+                has_fcitx = True
+            elif cleaned == "ibus":
+                has_ibus = True
+    if has_fcitx and not has_ibus:
+        return "fcitx5"
+    if has_ibus and not has_fcitx:
+        return "ibus"
+    return None
+
+
+def detect_active_frontend() -> str | None:
+    fcitx5_up = _process_running("fcitx5")
+    ibus_engine_up = _process_running("ibus-engine-wetypex")
+    ibus_up = ibus_engine_up or _process_running("ibus-daemon")
+    if fcitx5_up and not ibus_up:
+        return "fcitx5"
+    if ibus_up and not fcitx5_up:
+        return "ibus"
+    env_frontend = _match_env_frontend()
+    if env_frontend:
+        return env_frontend
+    if fcitx5_up and ibus_up:
+        return "ibus" if ibus_engine_up else "fcitx5"
+    fcitx5_installed = any(
+        pathlib.Path(p).is_file()
+        for p in ("/usr/lib64/fcitx5/wetypex.so", "/usr/lib/fcitx5/wetypex.so")
+    )
+    ibus_installed = any(
+        pathlib.Path(p).is_file()
+        for p in ("/usr/libexec/ibus-engine-wetypex", "/usr/lib/ibus/ibus-engine-wetypex")
+    ) or bool(shutil.which("ibus-engine-wetypex"))
+    if fcitx5_installed and not ibus_installed:
+        return "fcitx5"
+    if ibus_installed and not fcitx5_installed:
+        return "ibus"
+    return None
+
+
 def get_spec(key: str) -> OptionSpec:
+    if key == "preedit_position":
+        active = detect_active_frontend()
+        if active == "fcitx5":
+            return SPECS_BY_KEY["fcitx5_preedit_position"]
+        if active == "ibus":
+            return SPECS_BY_KEY["ibus_preedit_position"]
+        raise ValueError(
+            "无法检测当前活跃输入法前端，请显式使用 fcitx5_preedit_position 或 ibus_preedit_position"
+        )
     spec = SPECS_BY_KEY.get(key)
     if not spec:
         raise ValueError(f"未知配置项: {key}（可用 'wetypex config list' 查看全部键名）")
@@ -120,6 +201,8 @@ def load_config() -> dict[str, Any]:
     for spec in CONFIG_SPECS:
         if spec.key in data:
             merged[spec.key] = _normalize_value(spec, data[spec.key])
+        elif spec.key == "fcitx5_preedit_position" and "preedit_position" in data:
+            merged[spec.key] = _normalize_value(spec, data["preedit_position"])
         else:
             merged[spec.key] = spec.default
     return merged
@@ -148,8 +231,20 @@ def _process_running(name: str) -> bool:
                 comm = line.split(":", 1)[1].strip()
             elif line.startswith("State:"):
                 state = line.split(":", 1)[1].strip()
-        if comm == name and not state.startswith("Z"):
+        if state.startswith("Z"):
+            continue
+        if comm == name:
             return True
+        # Linux TASK_COMM_LEN=16 truncates process names longer than 15 chars
+        # (e.g., ibus-engine-wetypex -> ibus-engine-wet).
+        try:
+            cmdline = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        if cmdline:
+            argv0 = cmdline.split(b"\0", 1)[0].decode("utf-8", errors="ignore")
+            if pathlib.PurePosixPath(argv0).name == name:
+                return True
     return False
 
 
@@ -180,8 +275,14 @@ def save_config(values: dict[str, Any], *, notify: bool = True) -> bool:
     for key, value in values.items():
         spec = SPECS_BY_KEY.get(key)
         merged[key] = _normalize_value(spec, value) if spec else value
+    if "fcitx5_preedit_position" in merged:
+        merged.pop("preedit_position", None)
     paths.write_json_atomic(paths.config_path(), merged, mode=0o600)
-    return notify_reload() if notify else False
+    ibus_only = bool(values) and all(
+        (SPECS_BY_KEY.get(key) is not None and SPECS_BY_KEY[key].frontend == "ibus")
+        for key in values
+    )
+    return notify_reload() if (notify and not ibus_only) else False
 
 
 def parse_option_value(spec: OptionSpec, raw: str) -> Any:

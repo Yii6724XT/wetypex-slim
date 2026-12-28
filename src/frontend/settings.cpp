@@ -58,6 +58,23 @@ void readStringSetting(json_object *json, const char *name,
     target = wire::str(json, name);
 }
 
+std::optional<PreeditPosition> readPreeditPosition(json_object *json,
+                                                   const char *key) {
+  auto *value = wire::get(json, key);
+  if (!value || !json_object_is_type(value, json_type_string))
+    return std::nullopt;
+  const std::string raw = wire::str(json, key);
+  if (raw == "candidate")
+    return PreeditPosition::Candidate;
+  if (raw == "client")
+    return PreeditPosition::Client;
+  return std::nullopt;
+}
+
+std::string preeditPositionToString(PreeditPosition pos) {
+  return pos == PreeditPosition::Candidate ? "candidate" : "client";
+}
+
 } // namespace
 
 bool EngineSettings::operator==(const EngineSettings &other) const {
@@ -153,9 +170,12 @@ LoadedSettings loadSettings() {
                           ? DefaultLanguage::English
                           : DefaultLanguage::Chinese;
   s.passwordProtection = boolSetting("password_protection", true);
-  s.preeditPosition = wire::str(j.get(), "preedit_position") == "candidate"
-                          ? PreeditPosition::Candidate
-                          : PreeditPosition::Client;
+  const auto legacyPreedit = readPreeditPosition(j.get(), "preedit_position");
+  s.fcitx5PreeditPosition =
+      readPreeditPosition(j.get(), "fcitx5_preedit_position")
+          .value_or(legacyPreedit.value_or(PreeditPosition::Client));
+  s.ibusPreeditPosition = readPreeditPosition(j.get(), "ibus_preedit_position")
+                              .value_or(PreeditPosition::Candidate);
   s.halfFullSwitch = boolSetting("half_full_switch", false);
   s.traditionalSwitch = boolSetting("traditional_switch", false);
   readStringSetting(j.get(), "language_switch_keys", s.languageSwitchKeys);
@@ -163,17 +183,17 @@ LoadedSettings loadSettings() {
   readStringSetting(j.get(), "traditional_switch_keys", s.traditionalSwitchKeys);
 
   for (const char *key :
-       {"page_size", "vertical", "preedit_position", "chinese_punctuation",
-        "default_language", "password_protection", "language_switch_keys",
-        "half_full_switch", "half_full_keys", "traditional_switch",
-        "traditional_switch_keys"})
+       {"page_size", "vertical", "preedit_position", "fcitx5_preedit_position",
+        "ibus_preedit_position", "chinese_punctuation", "default_language",
+        "password_protection", "language_switch_keys", "half_full_switch",
+        "half_full_keys", "traditional_switch", "traditional_switch_keys"})
     if (j && json_object_is_type(j.get(), json_type_object))
       json_object_object_del(j.get(), key);
   result.rawEngineSettings = std::move(j);
   return result;
 }
 
-void saveSettings(const Settings &settings) {
+void saveSettings(const Settings &settings, FrontendTarget target) {
   const auto path = configPath();
   std::ifstream oldFile(path);
   std::string oldBytes((std::istreambuf_iterator<char>(oldFile)), {});
@@ -191,10 +211,15 @@ void saveSettings(const Settings &settings) {
                             : "chinese"));
   wire::put(json.get(), "page_size", int64_t(settings.pageSize));
   wire::put(json.get(), "vertical", settings.vertical);
-  wire::put(json.get(), "preedit_position",
-            std::string(settings.preeditPosition == PreeditPosition::Candidate
-                            ? "candidate"
-                            : "client"));
+  if (target == FrontendTarget::All || target == FrontendTarget::Fcitx5) {
+    wire::put(json.get(), "fcitx5_preedit_position",
+              preeditPositionToString(settings.fcitx5PreeditPosition));
+    json_object_object_del(json.get(), "preedit_position");
+  }
+  if (target == FrontendTarget::All || target == FrontendTarget::IBus) {
+    wire::put(json.get(), "ibus_preedit_position",
+              preeditPositionToString(settings.ibusPreeditPosition));
+  }
   wire::put(json.get(), "half_full_switch", settings.halfFullSwitch);
   wire::put(json.get(), "traditional_switch", settings.traditionalSwitch);
   wire::put(json.get(), "language_switch_keys", settings.languageSwitchKeys);

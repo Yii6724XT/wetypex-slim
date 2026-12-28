@@ -26,7 +26,10 @@ WeTypeX-Slim 不提供独立图形设置窗口，所有输入法选项统一通�
 | --- | --- | --- | --- |
 | 每页候选数 | `page_size` | `5` | 范围 `3`–`9` |
 | 候选词竖排 | `vertical` | `false` | 横排或竖排候选列表 |
-| 拼音显示位置 | `preedit_position` | `"client"` | `"client"`（输入框内）或 `"candidate"`（候选框内） |
+| 拼音显示位置（Fcitx5） | `fcitx5_preedit_position` | `"client"` | `"client"`（输入框内）或 `"candidate"`（候选框内）；`fcitx5-configtool` 仅读写此项 |
+| 拼音显示位置（IBus） | `ibus_preedit_position` | `"candidate"` | `"candidate"`（候选框内）或 `"client"`（输入框内）；仅影响 IBus 前端 |
+
+`wetypex` TUI 会自动仅显示当前活跃前端的“拼音显示位置”设置；命令行 `wetypex config get/set/reset preedit_position` 会自动映射到当前活跃前端对应的键名（也支持直接使用 `fcitx5_preedit_position` / `ibus_preedit_position` 显式读写）。若历史配置中存在旧键 `preedit_position`，仅作为 `fcitx5_preedit_position` 的兼容回退，IBus 仍默认使用 `"candidate"`。
 
 候选框字号与主题完全由 Fcitx5 / 桌面主题接管，WeTypeX-Slim 不修改 `classicui.conf`。
 

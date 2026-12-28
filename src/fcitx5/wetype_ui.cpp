@@ -24,13 +24,17 @@ void WeType::reloadSettings() {
 }
 
 void WeType::saveNativeConfig() {
-  frontend::saveSettings(readSettingsFromFcitxConfig(config_));
+  frontend::saveSettings(readSettingsFromFcitxConfig(config_, settings_),
+                         frontend::FrontendTarget::Fcitx5);
   reloadSettings();
 }
 
 bool WeType::frontendOnly(const wetype_config::WeTypeConfig &beforeConfig,
                           const frontend::Settings &beforeSettings) const {
-  if (beforeConfig == config_ || !backend_.running() || backend_.failed() ||
+  const bool frontendChanged =
+      !(beforeConfig == config_) ||
+      beforeSettings.ibusPreeditPosition != settings_.ibusPreeditPosition;
+  if (!frontendChanged || !backend_.running() || backend_.failed() ||
       !backend_.backendIdentity() ||
       backend_.backendIdentity() != frontend::identityStamp())
     return false;

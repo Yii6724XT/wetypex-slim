@@ -14,6 +14,7 @@ using IdentityStamp =
 
 enum class DefaultLanguage { Chinese, English };
 enum class PreeditPosition { Client, Candidate };
+enum class FrontendTarget { All, Fcitx5, IBus };
 
 struct EngineSettings {
   bool cloudCandidates = true;
@@ -56,7 +57,8 @@ struct Settings {
   bool passwordProtection = true;
   int pageSize = 5;
   bool vertical = false;
-  PreeditPosition preeditPosition = PreeditPosition::Client;
+  PreeditPosition fcitx5PreeditPosition = PreeditPosition::Client;
+  PreeditPosition ibusPreeditPosition = PreeditPosition::Candidate;
   std::string languageSwitchKeys = "Shift_L Shift_R";
   bool halfFullSwitch = false;
   std::string halfFullKeys = "Shift+space";
@@ -76,7 +78,8 @@ std::filesystem::path runtimeRoot();
 std::optional<IdentityStamp> identityStamp();
 void storeSettingsJson(json_object *json);
 LoadedSettings loadSettings();
-void saveSettings(const Settings &settings);
+void saveSettings(const Settings &settings,
+                  FrontendTarget target = FrontendTarget::All);
 void appendEngineConfigFields(json_object *json, const EngineSettings &engine,
                               bool chinesePunctuation, bool traditional);
 

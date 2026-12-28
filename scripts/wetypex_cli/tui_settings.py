@@ -17,20 +17,48 @@ class SettingsTab:
         self.app = app
         self.values: dict[str, Any] = config.load_config()
         self.saved: dict[str, Any] = dict(self.values)
+        self.active_frontend: str | None = None
+        self.visible_specs: list[config.OptionSpec] = []
         self.rows: list[tuple[str, Any]] = []
+        self.cursor = 0
+        self.scroll = 0
+        self._rebuild_rows()
+
+    def _rebuild_rows(self) -> None:
+        prev_key = None
+        if 0 <= self.cursor < len(self.rows):
+            kind, payload = self.rows[self.cursor]
+            if kind == "spec":
+                prev_key = payload.key
+        self.active_frontend = config.detect_active_frontend()
+        self.visible_specs = [
+            spec
+            for spec in config.CONFIG_SPECS
+            if spec.frontend is None
+            or self.active_frontend is None
+            or spec.frontend == self.active_frontend
+        ]
+        self.rows = []
         last_group = None
-        for spec in config.CONFIG_SPECS:
+        for spec in self.visible_specs:
             if spec.group != last_group:
                 self.rows.append(("group", spec.group))
                 last_group = spec.group
             self.rows.append(("spec", spec))
-        self.cursor = next(i for i, (kind, _) in enumerate(self.rows) if kind == "spec")
-        self.scroll = 0
+        if prev_key is not None:
+            matched = next(
+                (i for i, (kind, payload) in enumerate(self.rows) if kind == "spec" and payload.key == prev_key),
+                None,
+            )
+            if matched is not None:
+                self.cursor = matched
+                return
+        self.cursor = next((i for i, (kind, _) in enumerate(self.rows) if kind == "spec"), 0)
 
     def is_dirty(self) -> bool:
         return any(
             self.values.get(spec.key) != self.saved.get(spec.key)
-            for spec in config.CONFIG_SPECS
+            for spec in self.visible_specs
         )
 
     def on_enter(self) -> None:
@@ -39,6 +67,7 @@ class SettingsTab:
     def reload(self) -> None:
         self.values = config.load_config()
         self.saved = dict(self.values)
+        self._rebuild_rows()
         self.app.set_status("已从磁盘重新加载 config.json", "ok")
 
     def render(self, top: int, body_h: int, width: int) -> None:
@@ -74,8 +103,11 @@ class SettingsTab:
                 val_text = f"< {val} >"
             elif spec.kind == "enum":
                 val_text = f"< {val_text} >"
+            label = config.spec_display_label(
+                spec, include_frontend=(self.active_frontend is None)
+            )
             line = (
-                f" {marker} {ui.pad_right(spec.label, label_col)}"
+                f" {marker} {ui.pad_right(label, label_col)}"
                 f"  {ui.pad_right(val_text, val_col)}"
             )
             if spec.description and width > label_col + val_col + 14:
@@ -160,11 +192,14 @@ class SettingsTab:
                 self.app.set_status(f"已将 {payload.key} 恢复为默认值（按 s 保存）", "info")
         elif ch == ord("s"):
             try:
-                notified = config.save_config(self.values, notify=True)
-                self.saved = dict(self.values)
+                payload = {spec.key: self.values[spec.key] for spec in self.visible_specs}
+                notified = config.save_config(payload, notify=True)
+                self.saved.update(payload)
                 msg = "配置已保存"
                 if notified:
                     msg += "，已通知 Fcitx5 重载"
+                elif self.active_frontend == "ibus":
+                    msg += "（IBus 将自动重载）"
                 self.app.set_status(msg, "ok")
             except (OSError, ValueError) as error:
                 self.app.set_status(f"保存失败: {error}", "err")
