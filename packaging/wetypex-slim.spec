@@ -46,7 +46,7 @@ Install fcitx5-wetypex or ibus-wetypex to integrate with Fcitx5 or IBus.
 %package -n fcitx5-wetypex
 Summary:        Fcitx5 input method frontend for WeTypeX-Slim
 Requires:       %{name}%{?_isa} = %{version}-%{release}
-Requires:       fcitx5-libs >= 5.1
+Requires:       fcitx5 >= 5.1
 Supplements:    (%{name} and fcitx5)
 
 %description -n fcitx5-wetypex
@@ -108,6 +108,7 @@ IBus input method engine and component descriptor for WeTypeX-Slim.
 - Split RPM into wetypex-slim, fcitx5-wetypex, and ibus-wetypex
 - Add shared wetypex-frontend core, IBus frontend, and curses TUI/config CLI
 - Remove address heuristic, CapsLock tray indicator, and redundant Shift/Ctrl toggles
+- Require fcitx5 >= 5.1 instead of only fcitx5-libs in fcitx5-wetypex
 
 * Sat Dec 19 2026 WeTypeX maintainers <noreply@localhost> - 3.0.4.702-3
 - Add configurable password input field protection switch
